@@ -1,0 +1,21 @@
+body {
+  margin: 0;
+  padding: 0;
+  font-family: system-ui, sans-serif;
+}
+
+#root {
+  width: 100%;
+  min-height: 100vh;
+}
+
+/* 👁 Hover effect */
+.eye-btn:hover {
+  opacity: 1 !important;
+}
+
+/* Optional focus improvement */
+.eye-btn:focus {
+  outline: none;
+  opacity: 1;
+}

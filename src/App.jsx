@@ -1,0 +1,58 @@
+import { BrowserRouter, Routes, Route } from "react-router-dom";
+
+import Login from "./pages/Login";
+import ForgotPassword from "./pages/ForgotPassword";
+import CreateWarehouse from "./pages/CreateWarehouse";
+import Welcome from "./pages/Welcome";
+import ResetPassword from "./pages/ResetPassword";
+
+import PrivateRoute from "./routes/PrivateRoute";
+import DashboardLayout from "./layouts/DashboardLayout";
+
+// Dashboard Pages
+import Analysis from "./pages/dashboard/Analysis";
+import Warehouse from "./pages/dashboard/Warehouse";
+import Users from "./pages/dashboard/Users";
+import Inventory from "./pages/dashboard/Inventory";
+import Orders from "./pages/dashboard/Orders";
+import Purchase from "./pages/dashboard/Purchase";
+
+function App() {
+  return (
+    <BrowserRouter>
+      <Routes>
+
+        {/* ✅ PUBLIC ROUTES */}
+        <Route path="/" element={<Welcome />} />
+        <Route path="/create-warehouse" element={<CreateWarehouse />} />
+        <Route path="/login" element={<Login />} />
+        <Route path="/forgot-password" element={<ForgotPassword />} />
+        <Route path="/reset-password" element={<ResetPassword />} />
+
+        {/* 🔐 PROTECTED DASHBOARD */}
+        <Route
+          path="/dashboard"
+          element={
+            <PrivateRoute>
+              <DashboardLayout />
+            </PrivateRoute>
+          }
+        >
+          {/* Default page */}
+          <Route index element={<Analysis />} />
+
+          {/* Sidebar Pages */}
+          <Route path="analysis" element={<Analysis />} />
+          <Route path="warehouse" element={<Warehouse />} />
+          <Route path="users" element={<Users />} />
+          <Route path="inventory" element={<Inventory />} />
+          <Route path="orders" element={<Orders />} />
+          <Route path="purchase" element={<Purchase />} />
+        </Route>
+
+      </Routes>
+    </BrowserRouter>
+  );
+}
+
+export default App;
