@@ -1,38 +1,97 @@
-import API from "./api";
+import { PublicAPI } from "./api";
+
+/* =========================
+   🔐 AUTH APIs
+========================= */
 
 export const login = async (data) => {
     try {
-        const res = await API.post("/auth/login", data);
+        const res = await PublicAPI.post("/auth/login", data);
 
+        // ✅ FIXED (backend returns direct object)
         const { token, email, role, warehouseId } = res.data;
 
+        if (!token) {
+            throw new Error("Invalid login response");
+        }
+
         localStorage.setItem("token", token);
+        localStorage.setItem(
+            "user",
+            JSON.stringify({ email, role, warehouseId })
+        );
 
-
-        const user = { email, role, warehouseId };
-        localStorage.setItem("user", JSON.stringify(user));
-
-        return res;
+        return res.data;
     } catch (err) {
-        throw new Error(err.message);
+        throw new Error(err.response?.data || err.message);
     }
 };
 
 export const forgotPassword = async (data) => {
     try {
-        return await API.post("/auth/forgot-password", data);
+        const res = await PublicAPI.post("/auth/forgot-password", data);
+        return res.data;
     } catch (err) {
-        throw new Error(err.message);
+        throw new Error(err.response?.data || err.message);
     }
 };
 
 export const resetPassword = async (data) => {
     try {
-        return await API.post("/auth/reset-password", data);
+        const res = await PublicAPI.post("/auth/reset-password", data);
+        return res.data;
     } catch (err) {
-        throw new Error(err.message);
+        throw new Error(err.response?.data || err.message);
     }
 };
+
+/* =========================
+   🔐 OTP APIs
+========================= */
+
+export const sendEmailOtp = async (email) => {
+    try {
+        const res = await PublicAPI.post("/auth/otp/send-email", null, {
+            params: { email },
+        });
+        return res.data;
+    } catch (err) {
+        throw new Error(err.response?.data || err.message);
+    }
+};
+
+export const verifyEmailOtp = async (data) => {
+    try {
+        const res = await PublicAPI.post("/auth/otp/verify-email", data);
+        return res.data; // { emailToken }
+    } catch (err) {
+        throw new Error(err.response?.data || err.message);
+    }
+};
+
+export const sendContactOtp = async (contact) => {
+    try {
+        const res = await PublicAPI.post("/auth/otp/send-contact", null, {
+            params: { contact },
+        });
+        return res.data;
+    } catch (err) {
+        throw new Error(err.response?.data || err.message);
+    }
+};
+
+export const verifyContactOtp = async (data) => {
+    try {
+        const res = await PublicAPI.post("/auth/otp/verify-contact", data);
+        return res.data; // { contactToken }
+    } catch (err) {
+        throw new Error(err.response?.data || err.message);
+    }
+};
+
+/* =========================
+   🔓 SESSION HELPERS
+========================= */
 
 export const logout = () => {
     localStorage.removeItem("token");
@@ -40,8 +99,5 @@ export const logout = () => {
 };
 
 export const isAuthenticated = () => {
-    const token = localStorage.getItem("token");
-    const user = localStorage.getItem("user");
-
-    return !!token && !!user;
+    return !!localStorage.getItem("token") && !!localStorage.getItem("user");
 };

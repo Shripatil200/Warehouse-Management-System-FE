@@ -77,7 +77,8 @@ export default function Login() {
             setLoading(true);
             const res = await login(form);
 
-            if (res.success) {
+            // ✅ FIXED HERE
+            if (res?.token) {
                 showSnackbar("Login Successful!", "success");
 
                 setTimeout(() => {

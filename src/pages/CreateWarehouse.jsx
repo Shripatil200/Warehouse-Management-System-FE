@@ -1,8 +1,18 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { FaEye, FaEyeSlash, FaCheckCircle } from "react-icons/fa";
+
 import { createWarehouse } from "../services/warehouseService";
+import {
+    sendEmailOtp,
+    verifyEmailOtp,
+    sendContactOtp,
+    verifyContactOtp
+} from "../services/authService";
+
 import { namePattern, phonePattern, emailPattern } from "../constants";
 import Snackbar from "../components/Snackbar";
+import OtpModal from "../components/OtpModal";
 
 export default function CreateWarehouse() {
     const navigate = useNavigate();
@@ -13,13 +23,23 @@ export default function CreateWarehouse() {
         adminName: "",
         adminContact: "",
         adminEmail: "",
+        password: ""
     });
 
-    const [errors, setErrors] = useState({});
+    const [showPassword, setShowPassword] = useState(false);
     const [touched, setTouched] = useState({});
-    const [loading, setLoading] = useState(false);
+    const [errors, setErrors] = useState({});
 
-    // ✅ FIXED: include redirect inside snackbar state
+    const [emailVerified, setEmailVerified] = useState(false);
+    const [contactVerified, setContactVerified] = useState(false);
+
+    const [emailToken, setEmailToken] = useState("");
+    const [contactToken, setContactToken] = useState("");
+
+    const [otpLoading, setOtpLoading] = useState(false);
+
+    const [otpModal, setOtpModal] = useState({ open: false, type: "" });
+
     const [snackbar, setSnackbar] = useState({
         open: false,
         message: "",
@@ -27,174 +47,269 @@ export default function CreateWarehouse() {
         redirect: false,
     });
 
-    // ✅ SHOW SNACKBAR
-    const showSnackbar = (message, type = "success", shouldRedirect = false) => {
-        setSnackbar({
-            open: true,
-            message,
-            type,
-            redirect: shouldRedirect,
-        });
+    /* ================= VALIDATION ================= */
+
+    const validateField = (name, value) => {
+        switch (name) {
+            case "name":
+                if (!value.trim()) return "Name required";
+                if (!namePattern.test(value)) return "Invalid name";
+                return "";
+            case "location":
+                if (!value.trim()) return "Location required";
+                return "";
+            case "adminName":
+                if (!value.trim()) return "Admin name required";
+                return "";
+            case "adminContact":
+                if (!value.trim()) return "Contact required";
+                if (!phonePattern.test(value)) return "Invalid contact";
+                return "";
+            case "adminEmail":
+                if (!value.trim()) return "Email required";
+                if (!emailPattern.test(value)) return "Invalid email";
+                return "";
+            case "password":
+                if (!value) return "Password required";
+                if (value.length < 8) return "Min 8 characters";
+                return "";
+            default:
+                return "";
+        }
     };
 
-    // ✅ HANDLE CLOSE (NO stale state now)
-    const handleCloseSnackbar = () => {
-        setSnackbar((prev) => {
-            if (prev.redirect) {
-                navigate("/login"); // ✅ guaranteed to work
-            }
+    const isFormValid = () => {
+        const hasErrors = Object.keys(form).some(
+            (key) => validateField(key, form[key]) !== ""
+        );
 
-            return {
-                open: false,
-                message: "",
-                type: "success",
-                redirect: false,
-            };
-        });
+        const hasEmpty = Object.values(form).some(
+            (val) => !val || !val.trim()
+        );
+
+        return !hasErrors && !hasEmpty && emailVerified && contactVerified;
     };
 
-    // ✅ VALIDATION
-    const validate = (fieldValues = form) => {
-        let temp = {};
-
-        if (!fieldValues.name.trim()) {
-            temp.name = "Warehouse name is required";
-        } else if (!namePattern.test(fieldValues.name)) {
-            temp.name = "Invalid warehouse name";
-        }
-
-        if (!fieldValues.location.trim()) {
-            temp.location = "Location is required";
-        }
-
-        if (!fieldValues.adminName.trim()) {
-            temp.adminName = "Admin name is required";
-        } else if (!namePattern.test(fieldValues.adminName)) {
-            temp.adminName = "Invalid admin name";
-        }
-
-        if (!fieldValues.adminContact) {
-            temp.adminContact = "Contact number is required";
-        } else if (!phonePattern.test(fieldValues.adminContact)) {
-            temp.adminContact = "Enter valid contact number";
-        }
-
-        if (!fieldValues.adminEmail) {
-            temp.adminEmail = "Email is required";
-        } else if (!emailPattern.test(fieldValues.adminEmail)) {
-            temp.adminEmail = "Invalid email format";
-        }
-
-        setErrors(temp);
-        return Object.keys(temp).length === 0;
-    };
+    /* ================= HANDLERS ================= */
 
     const handleChange = (e) => {
         const { name, value } = e.target;
 
-        setForm({ ...form, [name]: value });
+        setForm((prev) => ({ ...prev, [name]: value }));
 
-        if (touched[name]) {
-            validate({ ...form, [name]: value });
+        setErrors((prev) => ({
+            ...prev,
+            [name]: validateField(name, value),
+        }));
+
+        if (name === "adminEmail") {
+            setEmailVerified(false);
+            setEmailToken("");
+        }
+
+        if (name === "adminContact") {
+            setContactVerified(false);
+            setContactToken("");
         }
     };
 
     const handleBlur = (e) => {
-        const { name } = e.target;
+        const { name, value } = e.target;
 
-        setTouched({ ...touched, [name]: true });
-        validate(form);
+        setTouched((prev) => ({ ...prev, [name]: true }));
+
+        setErrors((prev) => ({
+            ...prev,
+            [name]: validateField(name, value),
+        }));
     };
 
-    // ✅ SUBMIT
-    const handleSubmit = async (e) => {
-        e.preventDefault();
+    const showSnackbar = (message, type = "success", redirect = false) => {
+        setSnackbar({ open: true, message, type, redirect });
+    };
 
-        setTouched({
-            name: true,
-            location: true,
-            adminName: true,
-            adminContact: true,
-            adminEmail: true,
-        });
+    const handleCloseSnackbar = () => {
+        if (snackbar.redirect) navigate("/login");
+        setSnackbar({ open: false, message: "", type: "success", redirect: false });
+    };
 
-        if (!validate()) return;
+    /* ================= OTP ================= */
 
+    const openEmailOtp = async () => {
+        const email = form.adminEmail.trim().toLowerCase();
+
+        if (!emailPattern.test(email)) {
+            showSnackbar("Enter valid email first", "error");
+            return;
+        }
+
+        await sendEmailOtp(email);
+        showSnackbar("OTP sent to email");
+        setOtpModal({ open: true, type: "email" });
+    };
+
+    const openContactOtp = async () => {
+        const contact = form.adminContact.trim();
+
+        if (!phonePattern.test(contact)) {
+            showSnackbar("Enter valid contact first", "error");
+            return;
+        }
+
+        await sendContactOtp(contact);
+        showSnackbar("OTP sent to contact");
+        setOtpModal({ open: true, type: "contact" });
+    };
+
+    const handleVerifyOtp = async (otp) => {
         try {
-            setLoading(true);
-
-            const res = await createWarehouse(form);
-
-            console.log("API RESPONSE:", res); // debug
-
-            if (res.success) {
-                showSnackbar(
-                    "Warehouse Created Successfully! Check your email for login details",
-                    "success",
-                    true // ✅ redirect after snackbar
-                );
-
-                setForm({
-                    name: "",
-                    location: "",
-                    adminName: "",
-                    adminContact: "",
-                    adminEmail: "",
-                });
-
-                setErrors({});
-                setTouched({});
+            if (!otp || !otp.trim()) {
+                showSnackbar("Enter OTP", "error");
+                return;
             }
+
+            setOtpLoading(true);
+
+            if (otpModal.type === "email") {
+                const res = await verifyEmailOtp({
+                    identifier: form.adminEmail.trim().toLowerCase(),
+                    otp,
+                });
+                setEmailToken(res.emailToken);
+                setEmailVerified(true);
+            } else {
+                const res = await verifyContactOtp({
+                    identifier: form.adminContact.trim(),
+                    otp,
+                });
+                setContactToken(res.contactToken);
+                setContactVerified(true);
+            }
+
+            setOtpModal({ open: false, type: "" });
+            showSnackbar("Verified successfully");
         } catch (err) {
-            showSnackbar(err.message || "Something went wrong", "error");
+            showSnackbar(err.message, "error");
         } finally {
-            setLoading(false);
+            setOtpLoading(false);
         }
     };
+
+    /* ================= SUBMIT ================= */
+
+    const handleSubmit = async () => {
+        if (!isFormValid()) return;
+
+        if (!emailToken || !contactToken) {
+            showSnackbar("Verify email and contact first", "error");
+            return;
+        }
+
+        await createWarehouse({
+            ...form,
+            emailToken,
+            contactToken,
+        });
+
+        showSnackbar("Warehouse Created!", "success", true);
+    };
+
+    /* ================= UI ================= */
 
     return (
         <div style={styles.container}>
             <div style={styles.card}>
                 <h2>Create Warehouse</h2>
 
-                <form onSubmit={handleSubmit} style={styles.form}>
+                {renderInput("name", "Warehouse Name")}
+                {renderInput("location", "Location")}
+                {renderInput("adminName", "Admin Name")}
 
-                    <input name="name" placeholder="Warehouse Name"
-                        value={form.name} onChange={handleChange} onBlur={handleBlur} style={styles.input} />
-                    {touched.name && errors.name && <p style={styles.error}>{errors.name}</p>}
+                <div style={styles.row}>
+                    {renderInput("adminContact", "Contact", contactVerified)}
+                    {contactVerified ? (
+                        <span style={styles.verified}><FaCheckCircle /> Verified</span>
+                    ) : (
+                        <button style={styles.verifyBtn} onClick={openContactOtp}>Verify</button>
+                    )}
+                </div>
 
-                    <input name="location" placeholder="Location"
-                        value={form.location} onChange={handleChange} onBlur={handleBlur} style={styles.input} />
-                    {touched.location && errors.location && <p style={styles.error}>{errors.location}</p>}
+                <div style={styles.row}>
+                    {renderInput("adminEmail", "Email", emailVerified)}
+                    {emailVerified ? (
+                        <span style={styles.verified}><FaCheckCircle /> Verified</span>
+                    ) : (
+                        <button style={styles.verifyBtn} onClick={openEmailOtp}>Verify</button>
+                    )}
+                </div>
 
-                    <input name="adminName" placeholder="Admin Name"
-                        value={form.adminName} onChange={handleChange} onBlur={handleBlur} style={styles.input} />
-                    {touched.adminName && errors.adminName && <p style={styles.error}>{errors.adminName}</p>}
+                <div style={styles.inputWrapper}>
+                    <input
+                        style={styles.inputWithIcon}
+                        type={showPassword ? "text" : "password"}
+                        name="password"
+                        placeholder="Password"
+                        value={form.password}
+                        onChange={handleChange}
+                        onBlur={handleBlur}
+                    />
+                    <span style={styles.eyeIcon} onClick={() => setShowPassword(!showPassword)}>
+                        {showPassword ? <FaEyeSlash /> : <FaEye />}
+                    </span>
+                </div>
+                {touched.password && errors.password && <span style={styles.error}>{errors.password}</span>}
 
-                    <input name="adminContact" placeholder="Contact Number"
-                        value={form.adminContact} onChange={handleChange} onBlur={handleBlur} style={styles.input} />
-                    {touched.adminContact && errors.adminContact && <p style={styles.error}>{errors.adminContact}</p>}
-
-                    <input name="adminEmail" placeholder="Admin Email"
-                        value={form.adminEmail} onChange={handleChange} onBlur={handleBlur} style={styles.input} />
-                    {touched.adminEmail && errors.adminEmail && <p style={styles.error}>{errors.adminEmail}</p>}
-
-                    <button type="submit" style={styles.button} disabled={loading}>
-                        {loading ? "Creating..." : "Create Warehouse"}
-                    </button>
-                </form>
+                <button
+                    style={{
+                        ...styles.submitBtn,
+                        background: isFormValid() ? "#2563eb" : "#9ca3af",
+                        cursor: isFormValid() ? "pointer" : "not-allowed",
+                    }}
+                    onClick={handleSubmit}
+                    disabled={!isFormValid()}
+                >
+                    Create
+                </button>
             </div>
 
-            {/* ✅ Snackbar */}
-            <Snackbar
-                open={snackbar.open}
-                message={snackbar.message}
-                type={snackbar.type}
-                onClose={handleCloseSnackbar}
+            <OtpModal
+                open={otpModal.open}
+                type={otpModal.type}
+                identifier={otpModal.type === "email" ? form.adminEmail : form.adminContact}
+                onClose={() => setOtpModal({ open: false, type: "" })}
+                onVerify={handleVerifyOtp}
+                onResend={otpModal.type === "email" ? openEmailOtp : openContactOtp} // ✅ FIX
+                loading={otpLoading}
             />
+
+            <Snackbar {...snackbar} onClose={handleCloseSnackbar} />
         </div>
     );
+
+    function renderInput(name, placeholder, disabled = false) {
+        return (
+            <>
+                <input
+                    style={{
+                        ...styles.input,
+                        background: disabled ? "#f3f4f6" : "#fff",
+                    }}
+                    name={name}
+                    placeholder={placeholder}
+                    value={form[name]}
+                    onChange={handleChange}
+                    onBlur={handleBlur}
+                    disabled={disabled}
+                />
+                {touched[name] && errors[name] && (
+                    <span style={styles.error}>{errors[name]}</span>
+                )}
+            </>
+        );
+    }
 }
+
+/* ================= STYLES ================= */
 
 const styles = {
     container: {
@@ -202,35 +317,69 @@ const styles = {
         display: "flex",
         justifyContent: "center",
         alignItems: "center",
-        background: "#f4f6f8",
+        background: "#f5f7fb",
     },
     card: {
+        width: "420px",
+        padding: "24px",
         background: "#fff",
-        padding: "30px",
-        borderRadius: "10px",
-        width: "350px",
-        boxShadow: "0 10px 25px rgba(0,0,0,0.1)",
-    },
-    form: {
+        borderRadius: "12px",
         display: "flex",
         flexDirection: "column",
-        gap: "12px",
+        gap: "10px",
     },
     input: {
+        width: "100%",
         padding: "10px",
-        borderRadius: "6px",
+        borderRadius: "8px",
         border: "1px solid #ccc",
+        boxSizing: "border-box",
     },
-    button: {
+    row: {
+        display: "flex",
+        gap: "8px",
+        alignItems: "center",
+    },
+    verifyBtn: {
+        padding: "8px 12px",
+        borderRadius: "8px",
+        border: "none",
+        background: "#e5e7eb",
+        cursor: "pointer",
+    },
+    submitBtn: {
+        marginTop: "10px",
         padding: "12px",
-        background: "#2563eb",
         color: "#fff",
         border: "none",
-        borderRadius: "6px",
+        borderRadius: "10px",
+    },
+    inputWrapper: {
+        position: "relative",
+    },
+    inputWithIcon: {
+        width: "100%",
+        padding: "10px 40px 10px 10px",
+        borderRadius: "8px",
+        border: "1px solid #ccc",
+        boxSizing: "border-box",
+    },
+    eyeIcon: {
+        position: "absolute",
+        right: "10px",
+        top: "50%",
+        transform: "translateY(-50%)",
         cursor: "pointer",
     },
     error: {
         color: "red",
+        fontSize: "12px",
+    },
+    verified: {
+        color: "green",
+        display: "flex",
+        alignItems: "center",
+        gap: "4px",
         fontSize: "12px",
     },
 };
