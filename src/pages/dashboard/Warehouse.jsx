@@ -7,6 +7,7 @@ import {
 } from "../../services/warehouseService";
 
 import SquareBox from "../../components/ui/SquareBox";
+import DynamicForm from "../../components/DynamicForm";
 
 export default function Warehouse() {
     const [layout, setLayout] = useState(null);
@@ -26,21 +27,24 @@ export default function Warehouse() {
         defaultCapacity: 100,
     });
 
-    const isMobile = window.innerWidth < 768;
-
     const user = JSON.parse(localStorage.getItem("user") || "null");
-    if (!user || !user.warehouseId) return <p>No warehouse assigned</p>;
+    if (!user || !user.warehouseId)
+        return <p>No warehouse assigned</p>;
 
     const warehouseId = user.warehouseId;
 
-    const getFilledPercent = (c, o) =>
-        !c ? 0 : Math.round((o / c) * 100);
+    /* ---------------- HELPERS ---------------- */
 
     const naturalSort = (a, b, key) =>
         (a[key] || "").localeCompare(b[key] || "", undefined, {
             numeric: true,
             sensitivity: "base",
         });
+
+    const getFilledPercent = (c, o) =>
+        !c ? 0 : Math.round((o / c) * 100);
+
+    /* ---------------- FETCH ---------------- */
 
     const fetchLayout = async () => {
         const data = await getWarehouseLayout(warehouseId);
@@ -52,21 +56,36 @@ export default function Warehouse() {
 
         if (!zonesSorted.length) return;
 
-        const zone = zonesSorted[0];
+        const prevZoneId = selectedZone?.id;
+        const prevAisleId = selectedAisle?.id;
+        const prevBinId = selectedBin?.id;
+
+        const zone =
+            zonesSorted.find((z) => z.id === prevZoneId) ||
+            zonesSorted[0];
+
         setSelectedZone(zone);
 
         const aislesSorted = [...(zone.aisles || [])].sort((a, b) =>
             naturalSort(a, b, "code")
         );
 
-        const aisle = aislesSorted[0] || null;
+        const aisle =
+            aislesSorted.find((a) => a.id === prevAisleId) ||
+            aislesSorted[0] ||
+            null;
+
         setSelectedAisle(aisle);
 
         const binsSorted = [...(aisle?.bins || [])].sort((a, b) =>
             naturalSort(a, b, "binCode")
         );
 
-        const bin = binsSorted[0] || null;
+        const bin =
+            binsSorted.find((b) => b.id === prevBinId) ||
+            binsSorted[0] ||
+            null;
+
         setSelectedBin(bin);
     };
 
@@ -74,7 +93,10 @@ export default function Warehouse() {
         fetchLayout();
     }, []);
 
-    if (!layout) return <div style={styles.loading}>Loading...</div>;
+    if (!layout)
+        return <div style={styles.loading}>Loading...</div>;
+
+    /* ---------------- DATA ---------------- */
 
     const zones = [...(layout.zones || [])].sort((a, b) =>
         naturalSort(a, b, "name")
@@ -88,6 +110,8 @@ export default function Warehouse() {
         naturalSort(a, b, "binCode")
     );
 
+    /* ---------------- ACTIONS ---------------- */
+
     const handleAdd = async () => {
         try {
             if (addContext === "zone") {
@@ -99,7 +123,8 @@ export default function Warehouse() {
                     warehouseId,
                 });
             } else {
-                const prefix = `BIN-${selectedAisle.code}${binForm.suffix ? "-" + binForm.suffix : ""}`;
+                const prefix = `BIN-${selectedAisle.code}${binForm.suffix ? "-" + binForm.suffix : ""
+                    }`;
 
                 await addBins({
                     warehouseId,
@@ -122,11 +147,12 @@ export default function Warehouse() {
             setShowModal(false);
             setAddContext(null);
             setInputValue("");
-
         } catch {
             alert("Error");
         }
     };
+
+    /* ---------------- FORM CONFIG ---------------- */
 
     const getFormConfig = () => {
         if (addContext === "zone") {
@@ -198,13 +224,12 @@ export default function Warehouse() {
     };
 
     const formConfig = getFormConfig();
-    const selectedItem = selectedBin || selectedAisle || selectedZone;
+
+    /* ---------------- UI ---------------- */
 
     return (
         <div style={styles.container}>
             <div style={styles.main}>
-
-                {/* ZONES */}
                 <Column title="Zones">
                     {zones.map((z) => (
                         <SquareBox
@@ -249,7 +274,6 @@ export default function Warehouse() {
                     />
                 </Column>
 
-                {/* AISLES */}
                 <Column title="Aisles">
                     {aisles.map((a) => (
                         <SquareBox
@@ -288,7 +312,6 @@ export default function Warehouse() {
                     )}
                 </Column>
 
-                {/* BINS */}
                 <Column title="Bins">
                     {bins.map((b) => (
                         <SquareBox
@@ -313,43 +336,17 @@ export default function Warehouse() {
                         />
                     )}
                 </Column>
-
             </div>
 
-            {selectedItem && (
-                <div
-                    style={{
-                        ...styles.sidebar,
-                        flexDirection: isMobile
-                            ? "row"
-                            : "column",
-                        bottom: isMobile ? "10px" : "auto",
-                        top: isMobile ? "auto" : "50%",
-                        transform: isMobile
-                            ? "none"
-                            : "translateY(-50%)",
-                        right: "10px",
-                    }}
-                >
-                    <button style={styles.iconBtn}>✏️</button>
-                    <button style={styles.iconBtn}>🗑</button>
-                    <button style={styles.iconBtn}>🔁</button>
-                </div>
-            )}
-
+            {/* ✅ FIXED MODAL */}
             {showModal && (
                 <div style={styles.modalOverlay}>
                     <div style={styles.modal}>
                         <DynamicForm
                             config={formConfig}
                             onSubmit={handleAdd}
+                            onCancel={() => setShowModal(false)}
                         />
-                        <button
-                            style={styles.cancelBtn}
-                            onClick={() => setShowModal(false)}
-                        >
-                            Cancel
-                        </button>
                     </div>
                 </div>
             )}
@@ -357,7 +354,7 @@ export default function Warehouse() {
     );
 }
 
-/* COMPONENTS SAME AS BEFORE */
+/* COLUMN */
 function Column({ title, children }) {
     return (
         <div style={styles.column}>
@@ -367,35 +364,7 @@ function Column({ title, children }) {
     );
 }
 
-function DynamicForm({ config, onSubmit }) {
-    return (
-        <>
-            <h3>{config.title}</h3>
-            {config.fields.map((f, i) => (
-                <div key={i} style={styles.field}>
-                    <label>{f.label}</label>
-                    {f.type === "display" ? (
-                        <div style={styles.display}>{f.value}</div>
-                    ) : (
-                        <input
-                            type={f.type}
-                            value={f.value}
-                            onChange={(e) =>
-                                f.onChange(e.target.value)
-                            }
-                            style={styles.input}
-                        />
-                    )}
-                </div>
-            ))}
-            <button style={styles.primaryBtn} onClick={onSubmit}>
-                Create
-            </button>
-        </>
-    );
-}
-
-/* STYLES (UNCHANGED) */
+/* STYLES */
 const styles = {
     container: { padding: "12px" },
     main: { display: "flex", flexWrap: "wrap", gap: "14px" },
@@ -404,31 +373,12 @@ const styles = {
         background: "#fff",
         padding: "12px",
         borderRadius: "12px",
-        boxShadow: "0 2px 6px rgba(0,0,0,0.05)"
     },
     grid: {
         display: "grid",
-        gridTemplateColumns: "repeat(auto-fill, minmax(90px,1fr))",
-        gap: "10px"
-    },
-    sidebar: {
-        position: "fixed",
-        padding: "10px",
-        borderRadius: "12px",
-        background: "#fff",
-        display: "flex",
+        gridTemplateColumns:
+            "repeat(auto-fill, minmax(90px,1fr))",
         gap: "10px",
-        alignItems: "center",
-        boxShadow: "0 4px 12px rgba(0,0,0,0.1)",
-        zIndex: 1000
-    },
-    iconBtn: {
-        width: "36px",
-        height: "36px",
-        borderRadius: "8px",
-        border: "none",
-        background: "#f3f4f6",
-        cursor: "pointer"
     },
     modalOverlay: {
         position: "fixed",
@@ -436,32 +386,16 @@ const styles = {
         background: "rgba(0,0,0,0.3)",
         display: "flex",
         justifyContent: "center",
-        alignItems: "center"
+        alignItems: "center",
     },
     modal: {
         background: "#fff",
         padding: "20px",
         borderRadius: "12px",
-        width: "300px",
-        display: "flex",
-        flexDirection: "column",
-        gap: "12px"
+        width: "320px",
     },
-    field: { display: "flex", flexDirection: "column", gap: "4px" },
-    input: { padding: "8px", borderRadius: "8px", border: "1px solid #ddd" },
-    display: { fontWeight: "bold" },
-    primaryBtn: {
-        background: "#2563eb",
-        color: "#fff",
-        padding: "10px",
-        border: "none",
-        borderRadius: "8px"
+    loading: {
+        padding: "20px",
+        textAlign: "center",
     },
-    cancelBtn: {
-        background: "#e5e7eb",
-        padding: "8px",
-        border: "none",
-        borderRadius: "8px"
-    },
-    loading: { padding: "20px", textAlign: "center" }
 };

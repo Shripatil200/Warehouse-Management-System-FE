@@ -1,26 +1,104 @@
-export default function DynamicForm({ config, onSubmit }) {
+import Input from "./ui/Input";
+import Button from "./ui/Button";
+
+export default function DynamicForm({ config, onSubmit, onCancel }) {
     return (
         <>
-            <h3>{config.title}</h3>
+            <h3 style={{ marginBottom: "12px" }}>
+                {config.title}
+            </h3>
 
-            {config.fields.map((field, i) => (
-                <div key={i} style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
-                    <label>{field.label}</label>
+            {config.fields.map((field, i) => {
+                if (field.type === "display") {
+                    return (
+                        <div key={i} style={styles.field}>
+                            <label style={styles.label}>
+                                {field.label}
+                            </label>
+                            <div style={styles.display}>
+                                {field.value}
+                            </div>
+                        </div>
+                    );
+                }
 
-                    {field.type === "display" ? (
-                        <div style={{ fontWeight: "bold" }}>{field.value}</div>
-                    ) : (
-                        <input
-                            type={field.type}
-                            value={field.value}
-                            placeholder={field.placeholder}
-                            onChange={(e) => field.onChange(e.target.value)}
-                        />
-                    )}
-                </div>
-            ))}
+                if (field.type === "select") {
+                    return (
+                        <div key={i} style={styles.field}>
+                            <label style={styles.label}>
+                                {field.label}
+                            </label>
+                            <select
+                                value={field.value ?? ""}
+                                onChange={(e) =>
+                                    field.onChange(e.target.value)
+                                }
+                                style={styles.input}
+                            >
+                                {(field.options || []).map((opt) => (
+                                    <option key={opt} value={opt}>
+                                        {opt}
+                                    </option>
+                                ))}
+                            </select>
+                        </div>
+                    );
+                }
 
-            <button onClick={onSubmit}>Create</button>
+                return (
+                    <Input
+                        key={i}
+                        label={field.label}
+                        type={field.type || "text"}
+                        value={field.value ?? ""}
+                        placeholder={field.placeholder || ""}
+                        onChange={(e) =>
+                            field.onChange(e.target.value)
+                        }
+                    />
+                );
+            })}
+
+            {/* ✅ BUTTON ROW */}
+            <div style={styles.actions}>
+                <Button onClick={onSubmit}>
+                    {config.submitLabel || "Create"}
+                </Button>
+
+                <Button type="secondary" onClick={onCancel}>
+                    Cancel
+                </Button>
+            </div>
         </>
     );
 }
+
+const styles = {
+    field: {
+        display: "flex",
+        flexDirection: "column",
+        gap: "6px",
+        marginBottom: "10px",
+    },
+
+    label: {
+        fontSize: "14px",
+    },
+
+    input: {
+        padding: "10px",
+        borderRadius: "6px",
+        border: "1px solid #ccc",
+    },
+
+    display: {
+        fontWeight: "bold",
+        padding: "6px 0",
+    },
+
+    actions: {
+        display: "flex",
+        gap: "10px",
+        marginTop: "12px",
+    },
+};
