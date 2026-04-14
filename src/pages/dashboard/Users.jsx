@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 import DynamicForm from "../../components/DynamicForm";
+import Table from "../../components/ui/Table";
+import CustomDropdown from "../../components/CustomDropdown";
 import { FiCopy } from "react-icons/fi";
 
 import {
@@ -20,6 +22,9 @@ export default function Users() {
 
     const [activeTab, setActiveTab] = useState("ACTIVE");
 
+    const [page, setPage] = useState(0);
+    const [totalPages, setTotalPages] = useState(0);
+
     const [showModal, setShowModal] = useState(false);
     const [editingUser, setEditingUser] = useState(null);
 
@@ -34,8 +39,9 @@ export default function Users() {
     const warehouseId = user?.warehouseId;
 
     useEffect(() => {
-        loadUsers();
-    }, [activeTab, filters]);
+        const delay = setTimeout(() => loadUsers(), 400);
+        return () => clearTimeout(delay);
+    }, [filters, activeTab, page]);
 
     const loadUsers = async () => {
         try {
@@ -45,37 +51,25 @@ export default function Users() {
                 ...(filters.query && { query: filters.query }),
                 ...(filters.role && { role: filters.role }),
                 status: activeTab,
+                page,
+                size: 15,
             });
 
             setUsers(res?.content || []);
-        } catch (err) {
-            console.error(err);
-            setUsers([]);
+            setTotalPages(res?.totalPages || 0);
         } finally {
             setLoading(false);
         }
     };
 
     const handleSubmit = async () => {
-        try {
-            if (!warehouseId) return alert("Warehouse missing");
-
-            if (editingUser) {
-                await updateUser(editingUser.id, {
-                    ...formData,
-                    warehouseId,
-                });
-            } else {
-                await createUser({
-                    ...formData,
-                    warehouseId,
-                });
-            }
-
-            resetForm();
-        } catch (err) {
-            alert(err.message);
+        if (editingUser) {
+            await updateUser(editingUser.id, { ...formData, warehouseId });
+        } else {
+            await createUser({ ...formData, warehouseId });
         }
+        resetForm();
+        loadUsers();
     };
 
     const resetForm = () => {
@@ -91,46 +85,127 @@ export default function Users() {
 
     const handleEdit = (u) => {
         setFormData({
-            name: u.name,
-            email: u.email,
-            contactNumber: u.contactNumber,
-            role: u.role,
+            name: u.name || "",
+            email: u.email || "",
+            contactNumber: u.contactNumber || "",
+            role: u.role || "EMPLOYEE",
         });
-
         setEditingUser(u);
         setShowModal(true);
     };
 
     const handleStatusChange = async (id, status) => {
-        if (status === "DELETED") {
-            if (!window.confirm("Delete this user?")) return;
-        }
-
         await updateUserStatus(id, status);
         loadUsers();
     };
 
-    const copyId = (id) => {
-        navigator.clipboard.writeText(id);
-    };
+    const copyId = (id) => navigator.clipboard.writeText(id);
+
+    const columns = [
+        {
+            header: "ID",
+            accessor: "id",
+            render: (u) => (
+                <div style={styles.idCell}>
+                    {u.id?.slice(0, 6)}...
+                    <button style={styles.copyBtn} onClick={() => copyId(u.id)}>
+                        <FiCopy size={14} />
+                    </button>
+                </div>
+            ),
+        },
+        { header: "Name", accessor: "name" },
+        { header: "Email", accessor: "email" },
+        { header: "Contact", accessor: "contactNumber" },
+        { header: "Role", accessor: "role" },
+
+        {
+            header: "Status",
+            accessor: "status",
+            render: (u) => (
+                <div style={getStatusStyle(u.status)}>
+                    <CustomDropdown
+                        value={u.status}
+                        options={[
+                            { label: "ACTIVE", value: "ACTIVE" },
+                            { label: "SUSPENDED", value: "SUSPENDED" },
+                            { label: "INACTIVE", value: "INACTIVE" },
+                            { label: "PENDING", value: "PENDING" },
+                            { label: "DELETED", value: "DELETED" },
+                        ]}
+                        onChange={(val) => handleStatusChange(u.id, val)}
+                        width="130px"
+                    />
+                </div>
+            ),
+        },
+
+        {
+            header: "Actions",
+            accessor: "actions",
+            render: (u) => (
+                <div style={{ display: "flex", gap: "8px" }}>
+                    <button style={styles.editBtn} onClick={() => handleEdit(u)}>
+                        Edit
+                    </button>
+                    <button style={styles.deleteBtn}>Delete</button>
+                </div>
+            ),
+        },
+    ];
 
     const formConfig = {
         title: editingUser ? "Edit User" : "Add Member",
+        submitLabel: editingUser ? "Update" : "Create",
         fields: [
-            { label: "Name", type: "text", value: formData.name, onChange: (v) => setFormData({ ...formData, name: v }) },
-            { label: "Email", type: "email", value: formData.email, onChange: (v) => setFormData({ ...formData, email: v }) },
-            { label: "Contact Number", type: "text", value: formData.contactNumber, onChange: (v) => setFormData({ ...formData, contactNumber: v }) },
-            { label: "Role", type: "select", options: ["EMPLOYEE", "MANAGER", "ADMIN"], value: formData.role, onChange: (v) => setFormData({ ...formData, role: v }) },
+            {
+                label: "Name",
+                type: "text",
+                value: formData.name,
+                onChange: (v) => setFormData({ ...formData, name: v }),
+            },
+            {
+                label: "Email",
+                type: "email",
+                value: formData.email,
+                onChange: (v) => setFormData({ ...formData, email: v }),
+            },
+            {
+                label: "Contact Number",
+                type: "text",
+                value: formData.contactNumber,
+                onChange: (v) =>
+                    setFormData({ ...formData, contactNumber: v }),
+            },
+            {
+                label: "Role",
+                type: "custom",
+                render: () => (
+                    <CustomDropdown
+                        value={formData.role}
+                        options={[
+                            { label: "EMPLOYEE", value: "EMPLOYEE" },
+                            { label: "MANAGER", value: "MANAGER" },
+                            { label: "ADMIN", value: "ADMIN" },
+                        ]}
+                        onChange={(val) =>
+                            setFormData({ ...formData, role: val })
+                        }
+                        width="100%"
+                    />
+                ),
+            },
         ],
     };
 
     return (
         <div style={styles.container}>
-            {/* HEADER */}
             <div style={styles.header}>
                 <div>
-                    <h2 style={{ margin: 0 }}>People</h2>
-                    <p style={styles.subtitle}>Manage your organization’s team</p>
+                    <h2>People</h2>
+                    <p style={styles.subtitle}>
+                        Manage your organization’s team
+                    </p>
                 </div>
 
                 <button style={styles.addBtn} onClick={() => setShowModal(true)}>
@@ -138,116 +213,81 @@ export default function Users() {
                 </button>
             </div>
 
-            {/* TABS */}
             <div style={styles.tabs}>
-                {["ACTIVE", "INACTIVE", "SUSPENDED", "PENDING", "DELETED"].map((tab) => (
-                    <button
-                        key={tab}
-                        style={{
-                            ...styles.tab,
-                            ...(activeTab === tab ? styles.activeTab : {}),
-                        }}
-                        onClick={() => setActiveTab(tab)}
-                    >
-                        {tab}
-                    </button>
-                ))}
+                {["ACTIVE", "INACTIVE", "SUSPENDED", "PENDING", "DELETED"].map(
+                    (tab) => (
+                        <button
+                            key={tab}
+                            style={{
+                                ...styles.tab,
+                                ...(activeTab === tab ? styles.activeTab : {}),
+                            }}
+                            onClick={() => {
+                                setActiveTab(tab);
+                                setPage(0);
+                            }}
+                        >
+                            {tab}
+                        </button>
+                    )
+                )}
             </div>
 
-            {/* SEARCH */}
             <div style={styles.toolbar}>
                 <input
-                    placeholder="Search by ID, name, or contact..."
+                    placeholder="Search users..."
                     style={styles.search}
-                    onChange={(e) =>
-                        setFilters({ ...filters, query: e.target.value })
-                    }
+                    onChange={(e) => {
+                        setFilters({ ...filters, query: e.target.value });
+                        setPage(0);
+                    }}
                 />
 
-                <select
-                    style={styles.select}
-                    onChange={(e) =>
-                        setFilters({ ...filters, role: e.target.value })
-                    }
-                >
-                    <option value="">All Roles</option>
-                    <option>ADMIN</option>
-                    <option>MANAGER</option>
-                    <option>EMPLOYEE</option>
-                </select>
-
-                <button style={styles.searchBtn} onClick={loadUsers}>
-                    Search
-                </button>
+                <CustomDropdown
+                    value={filters.role}
+                    placeholder="All Roles"
+                    options={[
+                        { label: "All Roles", value: "" },
+                        { label: "ADMIN", value: "ADMIN" },
+                        { label: "MANAGER", value: "MANAGER" },
+                        { label: "EMPLOYEE", value: "EMPLOYEE" },
+                    ]}
+                    onChange={(val) => {
+                        setFilters({ ...filters, role: val });
+                        setPage(0);
+                    }}
+                />
             </div>
 
-            {/* TABLE */}
             <div style={styles.card}>
                 {loading ? (
                     <p>Loading...</p>
                 ) : (
-                    <table style={styles.table}>
-                        <thead>
-                            <tr>
-                                <th style={styles.thSmall}>ID</th>
-                                <th style={styles.th}>Name</th>
-                                <th style={styles.th}>Email</th>
-                                <th style={styles.th}>Contact</th>
-                                <th style={styles.th}>Role</th>
-                                <th style={styles.th}>Status</th>
-                                <th style={styles.th}>Actions</th>
-                            </tr>
-                        </thead>
+                    <>
+                        <div style={styles.tableWrapper}>
+                            <Table columns={columns} data={users} />
+                        </div>
 
-                        <tbody>
-                            {users.map((u) => (
-                                <tr key={u.id}>
-                                    <td style={styles.tdSmall}>
-                                        {u.id.slice(0, 6)}...
-                                        <button
-                                            style={styles.copyBtn}
-                                            onClick={() => copyId(u.id)}
-                                        >
-                                            <FiCopy size={14} />
-                                        </button>
-                                    </td>
+                        <div style={styles.pagination}>
+                            <button disabled={page === 0} onClick={() => setPage(page - 1)}>
+                                Prev
+                            </button>
 
-                                    <td style={styles.td}>{u.name}</td>
-                                    <td style={styles.td}>{u.email}</td>
-                                    <td style={styles.td}>{u.contactNumber}</td>
-                                    <td style={styles.td}>{u.role}</td>
+                            <span>
+                                Page {page + 1} of {totalPages}
+                            </span>
 
-                                    <td style={styles.td}>
-                                        <select
-                                            value={u.status}
-                                            onChange={(e) =>
-                                                handleStatusChange(u.id, e.target.value)
-                                            }
-                                            style={{
-                                                ...styles.statusSelect,
-                                                ...getStatusStyle(u.status),
-                                            }}
-                                        >
-                                            <option value="ACTIVE">ACTIVE</option>
-                                            <option value="SUSPENDED">SUSPENDED</option>
-                                            <option value="INACTIVE">INACTIVE</option>
-                                            <option value="PENDING">PENDING</option>
-                                            <option value="DELETED">DELETE</option>
-                                        </select>
-                                    </td>
-
-                                    <td style={styles.td}>
-                                        <button style={styles.editBtn} onClick={() => handleEdit(u)}>Edit</button>
-                                        <button style={styles.deleteBtn} onClick={() => handleStatusChange(u.id, "DELETED")}>Delete</button>
-                                    </td>
-                                </tr>
-                            ))}
-                        </tbody>
-                    </table>
+                            <button
+                                disabled={page + 1 >= totalPages}
+                                onClick={() => setPage(page + 1)}
+                            >
+                                Next
+                            </button>
+                        </div>
+                    </>
                 )}
             </div>
 
-            {/* MODAL */}
             {showModal && (
                 <div style={styles.overlay}>
                     <div style={styles.modal}>
@@ -263,186 +303,97 @@ export default function Users() {
     );
 }
 
-/* CLEAN STYLES */
+/* STYLES */
 
 const styles = {
-    container: {
-        padding: "24px",
-        background: "#f3f4f6",
-        minHeight: "100vh",
-    },
+    container: { padding: "20px", background: "#f3f4f6" },
 
-    header: {
-        display: "flex",
-        justifyContent: "space-between",
-        alignItems: "center",
-        marginBottom: "20px",
-    },
+    header: { display: "flex", justifyContent: "space-between", marginBottom: "20px" },
 
-    subtitle: {
-        fontSize: "13px",
-        color: "#6b7280",
-    },
+    subtitle: { fontSize: "13px", color: "#6b7280" },
 
     addBtn: {
         background: "#6366f1",
         color: "#fff",
         padding: "10px 18px",
-        borderRadius: "10px",
+        borderRadius: "12px",
         border: "none",
-        cursor: "pointer",
-        fontWeight: "500",
+        height: "40px",
+        display: "flex",
+        alignItems: "center",
     },
 
     tabs: {
         display: "flex",
         gap: "10px",
         marginBottom: "16px",
+        overflowX: "auto",
+        paddingRight: "20px",
     },
 
     tab: {
         padding: "8px 14px",
         borderRadius: "999px",
         border: "1px solid #ddd",
-        background: "#fff",
-        cursor: "pointer",
     },
 
-    activeTab: {
-        background: "#6366f1",
-        color: "#fff",
-        border: "none",
-    },
+    activeTab: { background: "#6366f1", color: "#fff" },
 
-    toolbar: {
-        display: "flex",
-        gap: "10px",
-        marginBottom: "16px",
-    },
+    toolbar: { display: "flex", gap: "12px", flexWrap: "wrap", marginBottom: "20px" },
 
     search: {
-        flex: 1,
+        flex: "1 1 65%",
+        maxWidth: "700px",
         padding: "10px",
         borderRadius: "8px",
         border: "1px solid #ddd",
     },
 
-    select: {
-        padding: "10px",
-        borderRadius: "8px",
-        border: "1px solid #ddd",
-    },
+    card: { background: "#fff", padding: "20px", borderRadius: "12px" },
 
-    searchBtn: {
-        background: "#6366f1",
-        color: "#fff",
-        padding: "10px 14px",
-        borderRadius: "8px",
-        border: "none",
-    },
+    tableWrapper: { overflowX: "auto", maxHeight: "70vh" },
 
-    card: {
-        background: "#fff",
-        padding: "16px",
-        borderRadius: "12px",
-    },
-
-    table: {
-        width: "100%",
-        borderCollapse: "collapse",
-    },
-
-    th: {
-        textAlign: "left",
-        padding: "12px",
-        fontSize: "13px",
-        color: "#6b7280",
-    },
-
-    thSmall: {
-        width: "120px",
-        padding: "12px",
-    },
-
-    td: {
-        padding: "12px",
-        verticalAlign: "middle",
-    },
-
-    tdSmall: {
-        padding: "12px",
+    pagination: {
         display: "flex",
-        alignItems: "center",
-        gap: "6px",
+        justifyContent: "center",
+        gap: "12px",
+        marginTop: "16px",
     },
 
-    statusSelect: {
-        padding: "6px 12px",
-        borderRadius: "999px",
-        border: "1px solid #d1d5db",
-        fontSize: "12px",
-        appearance: "none",
-        cursor: "pointer",
-    },
+    idCell: { display: "flex", gap: "6px" },
 
-    editBtn: {
-        background: "#10b981",
-        color: "#fff",
-        padding: "6px 10px",
-        borderRadius: "6px",
-        border: "none",
-        marginRight: "6px",
-        cursor: "pointer",
-    },
+    editBtn: { background: "#10b981", color: "#fff", padding: "6px 12px", borderRadius: "6px", border: "none" },
 
-    deleteBtn: {
-        background: "#ef4444",
-        color: "#fff",
-        padding: "6px 10px",
-        borderRadius: "6px",
-        border: "none",
-        cursor: "pointer",
-    },
+    deleteBtn: { background: "#ef4444", color: "#fff", padding: "6px 12px", borderRadius: "6px", border: "none" },
 
-    copyBtn: {
-        background: "transparent",
-        border: "none",
-        cursor: "pointer",
-        display: "flex",
-        alignItems: "center",
-        color: "#6b7280",
-    },
+    copyBtn: { background: "transparent", border: "none" },
 
     overlay: {
         position: "fixed",
         inset: 0,
-        background: "rgba(0,0,0,0.4)",
+        background: "rgba(0,0,0,0.5)",
         display: "flex",
         justifyContent: "center",
         alignItems: "center",
+        zIndex: 1000,
     },
 
     modal: {
         background: "#fff",
-        padding: "20px",
-        borderRadius: "12px",
-        width: "350px",
+        padding: "24px",
+        borderRadius: "14px",
+        width: "90%",
+        maxWidth: "420px",
+        overflow: "visible",
     },
 };
 
 function getStatusStyle(status) {
     switch (status) {
-        case "ACTIVE":
-            return { background: "#dcfce7", color: "#166534" };
-        case "SUSPENDED":
-            return { background: "#fee2e2", color: "#991b1b" };
-        case "INACTIVE":
-            return { background: "#e5e7eb", color: "#374151" };
-        case "PENDING":
-            return { background: "#fef9c3", color: "#854d0e" };
-        case "DELETED":
-            return { background: "#e0e7ff", color: "#1e3a8a" };
-        default:
-            return {};
+        case "ACTIVE": return { padding: "4px", borderRadius: "8px", background: "#dcfce7" };
+        case "SUSPENDED": return { padding: "4px", borderRadius: "8px", background: "#fee2e2" };
+        case "INACTIVE": return { padding: "4px", borderRadius: "8px", background: "#e5e7eb" };
+        case "PENDING": return { padding: "4px", borderRadius: "8px", background: "#fef9c3" };
+        default: return {};
     }
 }
