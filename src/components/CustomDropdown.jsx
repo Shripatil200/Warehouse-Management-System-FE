@@ -12,7 +12,7 @@ export default function CustomDropdown({
     const [position, setPosition] = useState({});
     const ref = useRef();
 
-    /* ✅ FIX 1: USE CLICK INSTEAD OF MOUSEDOWN */
+    /* ✅ CLOSE ON OUTSIDE CLICK */
     useEffect(() => {
         const handleClickOutside = (e) => {
             if (ref.current && !ref.current.contains(e.target)) {
@@ -25,29 +25,15 @@ export default function CustomDropdown({
             document.removeEventListener("click", handleClickOutside);
     }, []);
 
-    /* ✅ CLOSE ON SCROLL / RESIZE */
-    useEffect(() => {
-        const handleScroll = () => setOpen(false);
-        const handleResize = () => setOpen(false);
-
-        window.addEventListener("scroll", handleScroll, true);
-        window.addEventListener("resize", handleResize);
-
-        return () => {
-            window.removeEventListener("scroll", handleScroll, true);
-            window.removeEventListener("resize", handleResize);
-        };
-    }, []);
-
-    /* ✅ CALCULATE POSITION */
+    /* ✅ CALCULATE POSITION (CORRECT) */
     const calculatePosition = () => {
         if (!ref.current) return;
 
         const rect = ref.current.getBoundingClientRect();
 
         setPosition({
-            top: rect.bottom + window.scrollY,
-            left: rect.left + window.scrollX,
+            top: rect.bottom,
+            left: rect.left,
             width: rect.width,
         });
     };
@@ -56,6 +42,25 @@ export default function CustomDropdown({
         if (!open) calculatePosition();
         setOpen(!open);
     };
+
+    /* ✅ FOLLOW SCROLL (instead of closing) */
+    useEffect(() => {
+        const handleScroll = () => {
+            if (open) calculatePosition();
+        };
+
+        const handleResize = () => {
+            if (open) calculatePosition();
+        };
+
+        window.addEventListener("scroll", handleScroll, true);
+        window.addEventListener("resize", handleResize);
+
+        return () => {
+            window.removeEventListener("scroll", handleScroll, true);
+            window.removeEventListener("resize", handleResize);
+        };
+    }, [open]);
 
     return (
         <>
@@ -92,9 +97,8 @@ export default function CustomDropdown({
                             <div
                                 key={i}
                                 style={styles.item}
-                                /* ✅ FIX 2: USE onMouseDown */
                                 onMouseDown={(e) => {
-                                    e.stopPropagation(); // prevent premature close
+                                    e.stopPropagation();
                                     onChange(opt.value);
                                     setOpen(false);
                                 }}
@@ -117,6 +121,7 @@ export default function CustomDropdown({
     );
 }
 
+/* STYLES (UNCHANGED except necessary behavior) */
 const styles = {
     container: {
         position: "relative",
@@ -146,6 +151,7 @@ const styles = {
         transition: "0.2s ease",
     },
 
+    /* 🔥 KEY: fixed positioning (no clipping) */
     menu: {
         position: "fixed",
         background: "#fff",
