@@ -4,12 +4,25 @@ import { PrivateAPI } from "./api";
    👤 USER APIs (PRIVATE)
 ========================= */
 
-// 🔍 Search Users
-export const searchUsers = async (filters = {}) => {
+// 🔍 Search Users (with pagination)
+export const searchUsers = async ({
+    query,
+    role,
+    status,
+    page = 0,
+    size = 15,
+} = {}) => {
     try {
         const res = await PrivateAPI.get(`/user/search`, {
-            params: filters,
+            params: {
+                ...(query && { query }),
+                ...(role && { role }),
+                ...(status && { status }),
+                page,
+                size,
+            },
         });
+
         return res.data;
     } catch (err) {
         throw err;

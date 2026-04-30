@@ -2,7 +2,6 @@ import { useEffect, useState } from "react";
 import Card from "../../components/ui/Card";
 import { getDashboardSummary } from "../../services/dashboardService";
 
-
 export default function Analysis() {
     const [data, setData] = useState(null);
 
@@ -20,9 +19,20 @@ export default function Analysis() {
             {/* KPI */}
             <div style={styles.kpiRow}>
                 <KpiCard title="Total Products" value={data.totalProducts} />
-                <KpiCard title="Low Stock" value={data.lowStockCount} color="#dc2626" />
-                <KpiCard title="Orders" value={data.outboundOrders} />
-                <KpiCard title="Warehouses" value={data.totalWarehouses} />
+
+                <KpiCard
+                    title="Low Stock"
+                    value={data.lowStockCount}
+                    color="#dc2626"
+                />
+
+                <KpiCard
+                    title="Orders"
+                    value={data.outboundOrders}
+                />
+
+                {/* ✅ USER STATUS CARD */}
+                <UserStatusCard stats={data.userStatusCounts} />
             </div>
 
             {/* Charts */}
@@ -58,7 +68,7 @@ export default function Analysis() {
             </div>
 
             {/* Utilization */}
-            <div style={styles.utilization_card}>
+            <div>
                 <Card title="🏬 Warehouse Utilization">
                     <div style={styles.utilization}>
                         <div style={styles.barBackground}>
@@ -67,7 +77,7 @@ export default function Analysis() {
                                     ...styles.barFill,
                                     width: `${data.utilizationPercentage}%`,
                                 }}
-                            ></div>
+                            />
                         </div>
                         <p>Used Space: {data.utilizationPercentage}%</p>
                     </div>
@@ -77,6 +87,10 @@ export default function Analysis() {
         </div>
     );
 }
+
+/* =========================
+   KPI CARD
+========================= */
 function KpiCard({ title, value, color = "#2563eb" }) {
     return (
         <div style={styles.kpiCard}>
@@ -86,6 +100,38 @@ function KpiCard({ title, value, color = "#2563eb" }) {
     );
 }
 
+/* =========================
+   USER STATUS CARD
+========================= */
+function UserStatusCard({ stats = {} }) {
+    return (
+        <div style={styles.kpiCard}>
+            <p style={styles.kpiTitle}>Users</p>
+
+            <div style={styles.userStats}>
+                <span style={{ color: "#16a34a" }}>
+                    <b>ACTIVE:</b> {stats?.active || 0}
+                </span>
+
+                <span style={{ color: "#6b7280" }}>
+                    <b>INACTIVE:</b> {stats?.inactive || 0}
+                </span>
+
+                <span style={{ color: "#dc2626" }}>
+                    <b>SUSPENDED:</b> {stats?.suspended || 0}
+                </span>
+
+                <span style={{ color: "#f59e0b" }}>
+                    <b>PENDING:</b> {stats?.pending || 0}
+                </span>
+            </div>
+        </div>
+    );
+}
+
+/* =========================
+   STYLES
+========================= */
 const styles = {
     container: {
         display: "flex",
@@ -98,7 +144,6 @@ const styles = {
         display: "grid",
         gridTemplateColumns: "repeat(auto-fit, minmax(120px, 1fr))",
         gap: "10px",
-        // marginRight: "25px",
     },
 
     kpiCard: {
@@ -118,11 +163,18 @@ const styles = {
         fontSize: "16px",
     },
 
+    userStats: {
+        display: "flex",
+        flexDirection: "column",
+        gap: "4px",
+        marginTop: "6px",
+        fontSize: "12px",
+    },
+
     gridTwo: {
         display: "grid",
         gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
         gap: "12px",
-        // marginRight: "25px",
     },
 
     placeholder: {
@@ -140,10 +192,6 @@ const styles = {
         fontSize: "12px",
     },
 
-    utilization_card: {
-        // marginRight: "25px",
-    },
-
     utilization: {
         display: "flex",
         flexDirection: "column",
@@ -155,11 +203,9 @@ const styles = {
         height: "6px",
         background: "#e5e7eb",
         borderRadius: "5px",
-
     },
 
     barFill: {
-        width: "68%",
         height: "100%",
         background: "#2563eb",
         borderRadius: "5px",

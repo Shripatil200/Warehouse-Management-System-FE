@@ -9,6 +9,7 @@ export default function DynamicForm({ config, onSubmit, onCancel }) {
             </h3>
 
             {config.fields.map((field, i) => {
+                /* ✅ DISPLAY FIELD */
                 if (field.type === "display") {
                     return (
                         <div key={i} style={styles.field}>
@@ -22,6 +23,19 @@ export default function DynamicForm({ config, onSubmit, onCancel }) {
                     );
                 }
 
+                /* ✅ NEW: CUSTOM FIELD (SAFE ADDITION) */
+                if (field.type === "custom") {
+                    return (
+                        <div key={i} style={styles.field}>
+                            <label style={styles.label}>
+                                {field.label}
+                            </label>
+                            {field.render()}
+                        </div>
+                    );
+                }
+
+                /* ✅ EXISTING SELECT (UNCHANGED) */
                 if (field.type === "select") {
                     return (
                         <div key={i} style={styles.field}>
@@ -45,6 +59,7 @@ export default function DynamicForm({ config, onSubmit, onCancel }) {
                     );
                 }
 
+                /* ✅ DEFAULT INPUT (UNCHANGED) */
                 return (
                     <Input
                         key={i}

@@ -110,30 +110,89 @@ export default function Warehouse() {
         naturalSort(a, b, "binCode")
     );
 
+    /* ---------------- VALIDATION ---------------- */
+
+    const validateBinPayload = (p) => {
+        if (!p.warehouseId) return "Warehouse ID missing";
+        if (!p.zoneId) return "Zone ID missing";
+        if (!p.aisleId) return "Aisle ID missing";
+
+        if (!p.prefix || p.prefix.trim() === "")
+            return "Prefix required";
+
+        if (typeof p.quantity !== "number" || isNaN(p.quantity))
+            return "Quantity must be a number";
+
+        if (p.quantity < 1 || p.quantity > 100)
+            return "Quantity must be between 1 and 100";
+
+        if (
+            typeof p.defaultCapacity !== "number" ||
+            isNaN(p.defaultCapacity)
+        )
+            return "Capacity must be a number";
+
+        if (p.defaultCapacity < 1)
+            return "Capacity must be at least 1";
+
+        return null;
+    };
+
     /* ---------------- ACTIONS ---------------- */
 
     const handleAdd = async () => {
         try {
             if (addContext === "zone") {
+                if (!inputValue.trim()) {
+                    alert("Zone name required");
+                    return;
+                }
+
                 await addZone({ name: inputValue, warehouseId });
+
             } else if (addContext === "aisle") {
+                if (!inputValue.trim()) {
+                    alert("Aisle code required");
+                    return;
+                }
+
+                if (!selectedZone?.id) {
+                    alert("Select a zone first");
+                    return;
+                }
+
                 await addAisle({
                     code: inputValue,
                     zoneId: selectedZone.id,
                     warehouseId,
                 });
-            } else {
-                const prefix = `BIN-${selectedAisle.code}${binForm.suffix ? "-" + binForm.suffix : ""
-                    }`;
 
-                await addBins({
+            } else {
+                if (!selectedZone?.id || !selectedAisle?.id) {
+                    alert("Invalid zone or aisle");
+                    return;
+                }
+
+                const prefix = `BIN-${selectedAisle.code}${binForm.suffix ? "-" + binForm.suffix : ""}`;
+
+                const payload = {
                     warehouseId,
                     zoneId: selectedZone.id,
                     aisleId: selectedAisle.id,
-                    quantity: binForm.quantity,
+                    quantity: Number(binForm.quantity),
                     prefix,
-                    defaultCapacity: binForm.defaultCapacity,
-                });
+                    defaultCapacity: Number(binForm.defaultCapacity),
+                };
+
+                console.log("BIN REQUEST:", payload);
+
+                const error = validateBinPayload(payload);
+                if (error) {
+                    alert(error);
+                    return;
+                }
+
+                await addBins(payload);
 
                 setBinForm({
                     quantity: 5,
@@ -147,7 +206,9 @@ export default function Warehouse() {
             setShowModal(false);
             setAddContext(null);
             setInputValue("");
-        } catch {
+
+        } catch (err) {
+            console.error("Error:", err);
             alert("Error");
         }
     };
@@ -203,21 +264,37 @@ export default function Warehouse() {
                     label: "Quantity",
                     type: "number",
                     value: binForm.quantity,
-                    onChange: (v) =>
+                    min: 1,
+                    max: 100,
+                    onChange: (v) => {
+                        let num = Number(v);
+                        if (isNaN(num)) num = "";
+                        else {
+                            if (num < 1) num = 1;
+                            if (num > 100) num = 100;
+                        }
+
                         setBinForm({
                             ...binForm,
-                            quantity: Math.max(1, Number(v)),
-                        }),
+                            quantity: num,
+                        });
+                    },
                 },
                 {
                     label: "Capacity",
                     type: "number",
                     value: binForm.defaultCapacity,
-                    onChange: (v) =>
+                    min: 1,
+                    onChange: (v) => {
+                        let num = Number(v);
+                        if (isNaN(num)) num = "";
+                        else if (num < 1) num = 1;
+
                         setBinForm({
                             ...binForm,
-                            defaultCapacity: Math.max(1, Number(v)),
-                        }),
+                            defaultCapacity: num,
+                        });
+                    },
                 },
             ],
         };
@@ -253,11 +330,7 @@ export default function Warehouse() {
                                 const firstBin =
                                     [...(firstAisle?.bins || [])].sort(
                                         (a, b) =>
-                                            naturalSort(
-                                                a,
-                                                b,
-                                                "binCode"
-                                            )
+                                            naturalSort(a, b, "binCode")
                                     )[0] || null;
 
                                 setSelectedBin(firstBin);
@@ -289,11 +362,7 @@ export default function Warehouse() {
 
                                 const firstBin =
                                     [...(a.bins || [])].sort((x, y) =>
-                                        naturalSort(
-                                            x,
-                                            y,
-                                            "binCode"
-                                        )
+                                        naturalSort(x, y, "binCode")
                                     )[0] || null;
 
                                 setSelectedBin(firstBin);
@@ -338,7 +407,6 @@ export default function Warehouse() {
                 </Column>
             </div>
 
-            {/* ✅ FIXED MODAL */}
             {showModal && (
                 <div style={styles.modalOverlay}>
                     <div style={styles.modal}>
@@ -364,7 +432,7 @@ function Column({ title, children }) {
     );
 }
 
-/* STYLES */
+/* STYLES (UNCHANGED) */
 const styles = {
     container: { padding: "12px" },
     main: { display: "flex", flexWrap: "wrap", gap: "14px" },
