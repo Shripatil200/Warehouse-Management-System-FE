@@ -19,10 +19,10 @@ export const createWarehouse = async (data) => {
    🔐 PRIVATE APIs
 ========================= */
 
-// Get full layout
-export const getWarehouseLayout = async (warehouseId) => {
+// ✅ FIXED: Get full layout (NO warehouseId needed)
+export const getWarehouseLayout = async () => {
     try {
-        const res = await PrivateAPI.get(`/layouts/warehouse/${warehouseId}`);
+        const res = await PrivateAPI.get(`/layouts/me`);
         return res.data;
     } catch (err) {
         throw err;
@@ -80,10 +80,10 @@ export const addAisle = async (data) => {
     }
 };
 
-// Add Bins
+// 🔥 FIX: endpoint name
 export const addBins = async (data) => {
     try {
-        await PrivateAPI.post(`/layouts/storage_bin`, data);
+        await PrivateAPI.post(`/layouts/bins`, data); // ✅ was wrong before
     } catch (err) {
         throw err;
     }

@@ -1,10 +1,12 @@
 import { useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
+import { Mail, ArrowLeft } from "lucide-react";
 import Snackbar from "../components/Snackbar";
 import { emailPattern } from "../constants";
 import { forgotPassword } from "../services/authService";
 
 export default function ForgotPassword() {
+    const navigate = useNavigate();
     const [email, setEmail] = useState("");
     const [error, setError] = useState("");
     const [touched, setTouched] = useState(false);
@@ -16,7 +18,6 @@ export default function ForgotPassword() {
         type: "success",
     });
 
-    // ✅ Snackbar
     const showSnackbar = (message, type = "success") => {
         setSnackbar({ open: true, message, type });
     };
@@ -25,7 +26,6 @@ export default function ForgotPassword() {
         setSnackbar({ open: false, message: "", type: "success" });
     };
 
-    // ✅ Validation
     const validate = (value = email) => {
         if (!value) {
             setError("Email is required");
@@ -34,43 +34,32 @@ export default function ForgotPassword() {
             setError("Invalid email format");
             return false;
         }
-
         setError("");
         return true;
     };
 
-    // ✅ Handle Change
     const handleChange = (e) => {
         const value = e.target.value;
         setEmail(value);
-
         if (touched) {
             validate(value);
         }
     };
 
-    // ✅ Handle Blur
     const handleBlur = () => {
         setTouched(true);
         validate(email);
     };
 
-    // ✅ Submit
     const handleSubmit = async (e) => {
         e.preventDefault();
-
         setTouched(true);
-
         if (!validate()) return;
 
         try {
             setLoading(true);
-
-
             const res = await forgotPassword({ email });
-
             showSnackbar(res.message, "success");
-
             setEmail("");
             setTouched(false);
         } catch (err) {
@@ -82,38 +71,46 @@ export default function ForgotPassword() {
 
     return (
         <div style={styles.container}>
-            <div style={styles.card}>
-                <h2>Forgot Password</h2>
+            <div style={styles.blob1} className="animate-float"></div>
+            <div style={styles.blob2} className="animate-float" style={{ ...styles.blob2, animationDelay: '1.5s' }}></div>
+
+            <button 
+                style={styles.backBtn}
+                onClick={() => navigate('/login')}
+            >
+                <ArrowLeft size={20} /> Back to Login
+            </button>
+
+            <div className="glass-panel animate-fade-in" style={styles.card}>
+                <div style={styles.iconWrapper}>
+                    <Mail size={28} color="#f59e0b" />
+                </div>
+
+                <h2 style={styles.title}>Forgot Password</h2>
+                <p style={styles.subtitle}>Enter your email and we'll send a reset link.</p>
 
                 <form onSubmit={handleSubmit} style={styles.form}>
+                    <div style={styles.inputGroup}>
+                        <label style={styles.label}>Email Address</label>
+                        <input
+                            type="email"
+                            placeholder="name@example.com"
+                            value={email}
+                            onChange={handleChange}
+                            onBlur={handleBlur}
+                            className="input-field"
+                        />
+                        {touched && error && (
+                            <p style={styles.error}>{error}</p>
+                        )}
+                    </div>
 
-                    {/* EMAIL */}
-                    <input
-                        type="email"
-                        placeholder="Enter your email"
-                        value={email}
-                        onChange={handleChange}
-                        onBlur={handleBlur}
-                        style={styles.input}
-                    />
-                    {touched && error && (
-                        <p style={styles.error}>{error}</p>
-                    )}
-
-                    <button type="submit" style={styles.button} disabled={loading}>
+                    <button type="submit" className="btn-primary" style={styles.button} disabled={loading}>
                         {loading ? "Sending..." : "Send Reset Link"}
                     </button>
-
-                    {/* BACK TO LOGIN */}
-                    <div style={styles.backToLogin}>
-                        <Link to="/login" style={styles.link}>
-                            Back to Login
-                        </Link>
-                    </div>
                 </form>
             </div>
 
-            {/* ✅ Snackbar */}
             <Snackbar
                 open={snackbar.open}
                 message={snackbar.message}
@@ -124,51 +121,103 @@ export default function ForgotPassword() {
     );
 }
 
-// 🎨 STYLES
 const styles = {
     container: {
-        height: "100vh",
+        minHeight: "100vh",
         display: "flex",
         justifyContent: "center",
         alignItems: "center",
-        background: "#f4f6f8",
+        position: "relative",
+        overflow: "hidden",
+        padding: "20px",
+    },
+    blob1: {
+        position: "absolute",
+        top: "10%",
+        left: "30%",
+        width: "300px",
+        height: "300px",
+        background: "rgba(245, 158, 11, 0.2)",
+        filter: "blur(80px)",
+        borderRadius: "50%",
+        zIndex: 0,
+    },
+    blob2: {
+        position: "absolute",
+        bottom: "10%",
+        right: "30%",
+        width: "250px",
+        height: "250px",
+        background: "rgba(59, 130, 246, 0.2)",
+        filter: "blur(80px)",
+        borderRadius: "50%",
+        zIndex: 0,
+    },
+    backBtn: {
+        position: "absolute",
+        top: "30px",
+        left: "30px",
+        background: "transparent",
+        border: "none",
+        color: "var(--text-secondary)",
+        display: "flex",
+        alignItems: "center",
+        gap: "8px",
+        cursor: "pointer",
+        zIndex: 10,
+        fontSize: "14px",
     },
     card: {
-        background: "#fff",
-        padding: "30px",
-        borderRadius: "10px",
-        width: "350px",
-        boxShadow: "0 10px 25px rgba(0,0,0,0.1)",
+        width: "100%",
+        maxWidth: "420px",
+        padding: "40px",
+        position: "relative",
+        zIndex: 2,
+    },
+    iconWrapper: {
+        width: "56px",
+        height: "56px",
+        borderRadius: "16px",
+        background: "rgba(245, 158, 11, 0.1)",
+        display: "flex",
+        justifyContent: "center",
+        alignItems: "center",
+        marginBottom: "24px",
+    },
+    title: {
+        fontSize: "26px",
+        fontWeight: "700",
+        marginBottom: "8px",
+    },
+    subtitle: {
+        color: "var(--text-secondary)",
+        marginBottom: "32px",
+        fontSize: "15px",
     },
     form: {
         display: "flex",
         flexDirection: "column",
-        gap: "12px",
+        gap: "20px",
     },
-    input: {
-        padding: "10px",
-        borderRadius: "6px",
-        border: "1px solid #ccc",
+    inputGroup: {
+        display: "flex",
+        flexDirection: "column",
+        gap: "6px",
+    },
+    label: {
+        fontSize: "14px",
+        fontWeight: "500",
+        color: "var(--text-primary)",
     },
     button: {
-        padding: "12px",
-        background: "#2563eb",
-        color: "#fff",
-        border: "none",
-        borderRadius: "6px",
-        cursor: "pointer",
+        marginTop: "8px",
+        width: "100%",
+        padding: "14px",
+        fontSize: "16px",
     },
     error: {
-        color: "red",
+        color: "var(--error)",
         fontSize: "12px",
-    },
-    backToLogin: {
-        textAlign: "center",
-        marginTop: "10px",
-    },
-    link: {
-        fontSize: "13px",
-        color: "#2563eb",
-        textDecoration: "none",
+        marginTop: "4px",
     },
 };

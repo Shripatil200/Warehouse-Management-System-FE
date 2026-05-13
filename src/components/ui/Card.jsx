@@ -1,7 +1,7 @@
-export default function Card({ title, value, children, color = "#2563eb" }) {
+export default function Card({ title, value, children, color = "var(--text-primary)" }) {
     return (
-        <div style={styles.card}>
-            {title && <h4>{title}</h4>}
+        <div className="glass-panel" style={styles.card}>
+            {title && <h4 style={styles.title}>{title}</h4>}
 
             {value && (
                 <p style={{ ...styles.value, color }}>
@@ -9,26 +9,39 @@ export default function Card({ title, value, children, color = "#2563eb" }) {
                 </p>
             )}
 
-            {children}
+            <div style={styles.content}>
+                {children}
+            </div>
         </div>
     );
 }
 
 const styles = {
     card: {
-        background: "#fff",
-        padding: "20px",
-        borderRadius: "10px",
-        boxShadow: "0 4px 10px rgba(0,0,0,0.05)",
-
+        padding: "24px",
         width: "100%",
-        minWidth: 0,              // 🔥 VERY IMPORTANT
+        minWidth: 0,
         boxSizing: "border-box",
+        display: "flex",
+        flexDirection: "column",
+    },
+
+    title: {
+        color: "var(--text-secondary)",
+        fontSize: "14px",
+        fontWeight: "600",
+        letterSpacing: "0.5px",
+        textTransform: "uppercase",
+        marginBottom: "12px",
     },
 
     value: {
-        fontSize: "24px",
+        fontSize: "28px",
         fontWeight: "bold",
-        marginTop: "10px",
+        margin: "0 0 12px 0",
     },
+
+    content: {
+        flex: 1,
+    }
 };

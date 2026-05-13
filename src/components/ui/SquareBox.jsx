@@ -1,3 +1,5 @@
+import { Plus } from "lucide-react";
+
 export default function SquareBox({
     id,
     name,
@@ -8,14 +10,12 @@ export default function SquareBox({
     onClick,
 }) {
     const getColor = () => {
-        if (!isActive) return "#9ca3af";
-
-        if (filledSpace > 80) return "#dc2626";
-        if (filledSpace > 50) return "#f59e0b";
-        return "#16a34a";
+        if (!isActive) return "var(--text-secondary)";
+        if (filledSpace > 80) return "var(--error)";
+        if (filledSpace > 50) return "var(--warning)";
+        return "var(--success)";
     };
 
-    // ➕ ADD BOX
     if (isAdd) {
         return (
             <div
@@ -25,7 +25,7 @@ export default function SquareBox({
                     ...styles.addBox,
                 }}
             >
-                +
+                <Plus size={28} />
             </div>
         );
     }
@@ -36,18 +36,28 @@ export default function SquareBox({
             onClick={() => isActive && onClick?.(id)}
             style={{
                 ...styles.box,
+                background: isSelected ? "rgba(59, 130, 246, 0.15)" : "var(--glass-bg)",
                 border: isSelected
-                    ? "2px solid #2563eb"
-                    : "1px solid #e5e7eb",
-                opacity: isActive ? 1 : 0.55,
+                    ? "2px solid var(--accent-primary)"
+                    : "1px solid var(--glass-border)",
+                opacity: isActive ? 1 : 0.6,
                 cursor: isActive ? "pointer" : "not-allowed",
-                background: isActive ? "#ffffff" : "#f3f4f6",
+                boxShadow: isSelected ? "0 0 12px rgba(59, 130, 246, 0.3)" : "none",
+            }}
+            onMouseEnter={(e) => {
+                if (isActive && !isSelected) {
+                    e.currentTarget.style.background = "rgba(255,255,255,0.05)";
+                }
+            }}
+            onMouseLeave={(e) => {
+                if (isActive && !isSelected) {
+                    e.currentTarget.style.background = "var(--glass-bg)";
+                }
             }}
         >
-            {/* STATUS BADGE */}
             {!isActive && <div style={styles.badge}>OFF</div>}
 
-            <div style={styles.name} title={name}>
+            <div style={{...styles.name, color: isSelected ? "var(--accent-primary)" : "var(--text-primary)"}} title={name}>
                 {name}
             </div>
 
@@ -58,10 +68,10 @@ export default function SquareBox({
             <div style={styles.bar}>
                 <div
                     style={{
-                        width: isActive ? `${filledSpace}%` : "100%",
+                        width: isActive ? `${Math.min(filledSpace, 100)}%` : "100%",
                         background: getColor(),
                         height: "100%",
-                        transition: "0.3s",
+                        transition: "0.4s cubic-bezier(0.4, 0, 0.2, 1)",
                     }}
                 />
             </div>
@@ -78,55 +88,55 @@ const styles = {
         flexDirection: "column",
         justifyContent: "center",
         alignItems: "center",
-        padding: "6px",
+        padding: "8px",
         boxSizing: "border-box",
         position: "relative",
         transition: "all 0.2s ease",
-        background: "#fff",
+        backdropFilter: "blur(8px)",
     },
 
     addBox: {
-        border: "2px dashed #9ca3af",
-        color: "#6b7280",
-        fontSize: "26px",
-        fontWeight: "bold",
-        alignItems: "center",
-        justifyContent: "center",
+        border: "2px dashed var(--glass-border)",
+        background: "transparent",
+        color: "var(--text-secondary)",
+        cursor: "pointer",
     },
 
     name: {
-        fontSize: "12px",
+        fontSize: "13px",
         fontWeight: "600",
         textAlign: "center",
         maxWidth: "100%",
         overflow: "hidden",
         textOverflow: "ellipsis",
         whiteSpace: "nowrap",
+        letterSpacing: "0.2px",
     },
 
     percent: {
         fontSize: "11px",
-        color: "#6b7280",
-        marginTop: "2px",
+        color: "var(--text-secondary)",
+        marginTop: "4px",
     },
 
     bar: {
         width: "100%",
-        height: "6px",
-        background: "#e5e7eb",
+        height: "4px",
+        background: "rgba(0,0,0,0.3)",
         borderRadius: "4px",
-        marginTop: "6px",
+        marginTop: "8px",
         overflow: "hidden",
     },
 
     badge: {
         position: "absolute",
         top: "4px",
-        right: "6px",
+        right: "4px",
         fontSize: "9px",
-        background: "#9ca3af",
-        color: "#fff",
-        padding: "2px 5px",
-        borderRadius: "6px",
+        background: "var(--text-secondary)",
+        color: "var(--bg-primary)",
+        padding: "2px 4px",
+        borderRadius: "4px",
+        fontWeight: "bold",
     },
 };
