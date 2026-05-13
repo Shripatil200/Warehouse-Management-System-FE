@@ -1,29 +1,42 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
-import warehouseImg from "../assets/warehouse.jpg";
+import { Package, Activity, Boxes, ArrowRight, ShieldCheck, Zap } from "lucide-react";
+// Remove local background image if any, we'll use a dynamic pure CSS / modern layout
 
 export default function Welcome() {
   const navigate = useNavigate();
   const [openDialog, setOpenDialog] = useState(false);
+  const [scrolled, setScrolled] = useState(false);
+
+  useEffect(() => {
+    const handleScroll = () => {
+      setScrolled(window.scrollY > 50);
+    };
+    window.addEventListener("scroll", handleScroll);
+    return () => window.removeEventListener("scroll", handleScroll);
+  }, []);
 
   return (
     <div style={styles.page}>
-
       {/* 🔝 NAVBAR */}
-      <nav style={styles.navbar}>
+      <nav style={{ ...styles.navbar, background: scrolled ? 'var(--glass-bg)' : 'transparent', backdropFilter: scrolled ? 'blur(12px)' : 'none', borderBottom: scrolled ? '1px solid var(--glass-border)' : '1px solid transparent' }}>
         <div style={styles.navInner}>
-          <h2 style={styles.logo}>WMS</h2>
+          <div style={styles.logoContainer}>
+            <Boxes size={28} color="var(--accent-primary)" />
+            <h2 style={styles.logo}>WMS Pro</h2>
+          </div>
 
           <div style={styles.navRight}>
             <button
-              style={styles.navBtn}
+              className="btn-secondary"
+              style={{ padding: '8px 16px', fontSize: '14px' }}
               onClick={() => navigate("/login")}
             >
-              Login
+              Log in
             </button>
-
             <button
-              style={styles.navPrimaryBtn}
+              className="btn-primary"
+              style={{ padding: '8px 16px', fontSize: '14px' }}
               onClick={() => setOpenDialog(true)}
             >
               Get Started
@@ -34,64 +47,112 @@ export default function Welcome() {
 
       {/* 🌆 HERO */}
       <section style={styles.hero}>
-        <img src={warehouseImg} alt="warehouse" style={styles.bgImage} />
-        <div style={styles.overlay} />
+        {/* Dynamic Background Elements */}
+        <div style={styles.blob1} className="animate-float"></div>
+        <div style={styles.blob2} className="animate-float" style={{ ...styles.blob2, animationDelay: '2s' }}></div>
 
-        <div style={styles.heroContent}>
+        <div style={styles.heroContent} className="animate-fade-in">
+          <div style={styles.badge}>
+            <Zap size={14} color="#f59e0b" />
+            <span>Next-Gen Warehouse Management</span>
+          </div>
+          
           <h1 style={styles.title}>
-            Smart Warehouse Management System
+            Master Your Inventory with <span style={styles.textGradient}>Intelligent Control</span>
           </h1>
 
           <p style={styles.subtitle}>
-            Manage inventory, track stock, and optimize warehouse operations
-            with real-time insights and powerful tools.
+            Empower your supply chain with real-time analytics, automated tracking, and multi-tenant warehouse architecture designed for scale.
           </p>
 
-          <button
-            style={styles.primaryBtn}
-            onClick={() => setOpenDialog(true)}
-          >
-            Create Warehouse Now
-          </button>
+          <div style={styles.heroActions}>
+            <button
+              className="btn-primary"
+              style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '16px' }}
+              onClick={() => setOpenDialog(true)}
+            >
+              Start Building Now <ArrowRight size={18} />
+            </button>
+            <button
+              className="btn-secondary"
+              style={{ fontSize: '16px' }}
+              onClick={() => {
+                document.getElementById('features').scrollIntoView({ behavior: 'smooth' });
+              }}
+            >
+              Explore Features
+            </button>
+          </div>
         </div>
       </section>
 
       {/* ⭐ FEATURES */}
-      <section style={styles.features}>
-        <h2>Why Choose Our System?</h2>
+      <section id="features" style={styles.features}>
+        <div style={styles.sectionHeader}>
+          <h2 style={styles.sectionTitle}>Everything You Need to Scale</h2>
+          <p style={styles.sectionSubtitle}>Robust tools engineered for high-performance warehousing.</p>
+        </div>
 
         <div style={styles.featureGrid}>
-          <div style={styles.card}>📦 Real-time Inventory Tracking</div>
-          <div style={styles.card}>📊 Analytics Dashboard</div>
-          <div style={styles.card}>🏭 Multi-Warehouse Support</div>
+          <div className="glass-panel" style={styles.card}>
+            <div style={styles.iconWrapper}><Activity color="#3b82f6" size={24} /></div>
+            <h3 style={styles.cardTitle}>Real-time Analytics</h3>
+            <p style={styles.cardDesc}>Instant insights into stock levels, movement trends, and operational efficiency.</p>
+          </div>
+          
+          <div className="glass-panel" style={styles.card}>
+            <div style={{ ...styles.iconWrapper, background: 'rgba(16, 185, 129, 0.1)' }}><Package color="#10b981" size={24} /></div>
+            <h3 style={styles.cardTitle}>Smart Inventory Tracking</h3>
+            <p style={styles.cardDesc}>Automated barcode scanning, categorical management, and low-stock alerts.</p>
+          </div>
+
+          <div className="glass-panel" style={styles.card}>
+            <div style={{ ...styles.iconWrapper, background: 'rgba(139, 92, 246, 0.1)' }}><ShieldCheck color="#8b5cf6" size={24} /></div>
+            <h3 style={styles.cardTitle}>Secure Multi-Tenancy</h3>
+            <p style={styles.cardDesc}>Isolated workspaces per warehouse with role-based access control built-in.</p>
+          </div>
         </div>
       </section>
 
       {/* 📞 FOOTER */}
       <footer style={styles.footer}>
-        <p>© 2026 Warehouse Management System</p>
+        <div style={styles.footerContent}>
+          <div style={styles.logoContainer}>
+            <Boxes size={24} color="var(--text-secondary)" />
+            <span style={{ color: 'var(--text-secondary)', fontWeight: 600 }}>WMS Pro</span>
+          </div>
+          <p style={{ color: 'var(--text-secondary)', fontSize: '14px' }}>
+            © {new Date().getFullYear()} Warehouse Management System. All rights reserved.
+          </p>
+        </div>
       </footer>
 
       {/* 💬 DIALOG */}
       {openDialog && (
         <div style={styles.dialogOverlay}>
-          <div style={styles.dialog}>
-            <h3>Get Started</h3>
-            <p>Do you want to create a new warehouse?</p>
+          <div className="glass-panel animate-fade-in" style={styles.dialog}>
+            <div style={styles.dialogIcon}>
+              <Boxes size={32} color="var(--accent-primary)" />
+            </div>
+            <h3 style={{ marginBottom: '8px', fontSize: '24px' }}>Initialize Workspace</h3>
+            <p style={{ color: 'var(--text-secondary)', marginBottom: '24px' }}>
+              Set up your first warehouse environment to get started.
+            </p>
 
-            <div style={{ marginTop: "20px" }}>
+            <div style={{ display: 'flex', gap: '12px', justifyContent: 'center' }}>
               <button
-                style={styles.primaryBtn}
-                onClick={() => navigate("/create-warehouse")}
-              >
-                Yes, Create
-              </button>
-
-              <button
-                style={styles.secondaryBtn}
+                className="btn-secondary"
+                style={{ flex: 1 }}
                 onClick={() => setOpenDialog(false)}
               >
                 Cancel
+              </button>
+              <button
+                className="btn-primary"
+                style={{ flex: 1 }}
+                onClick={() => navigate("/create-warehouse")}
+              >
+                Create Now
               </button>
             </div>
           </div>
@@ -103,9 +164,10 @@ export default function Welcome() {
 
 const styles = {
   page: {
-    margin: 0,
-    padding: 0,
-    fontFamily: "Arial, sans-serif",
+    minHeight: "100vh",
+    display: "flex",
+    flexDirection: "column",
+    overflow: "hidden",
   },
 
   /* NAVBAR */
@@ -113,143 +175,205 @@ const styles = {
     position: "fixed",
     top: 0,
     width: "100%",
-    background: "#0f172a",
     zIndex: 1000,
+    transition: "all 0.3s ease",
   },
 
   navInner: {
     maxWidth: "1200px",
     margin: "0 auto",
-    padding: "15px 20px",
+    padding: "16px 24px",
     display: "flex",
     justifyContent: "space-between",
     alignItems: "center",
-    color: "#fff",
+  },
+
+  logoContainer: {
+    display: "flex",
+    alignItems: "center",
+    gap: "10px",
   },
 
   logo: {
-    color: "#fff",
-    fontWeight: "bold",
-    fontSize: "20px",
+    fontWeight: "700",
+    fontSize: "22px",
+    letterSpacing: "-0.5px",
   },
 
   navRight: {
     display: "flex",
-    gap: "10px",
-  },
-
-  navBtn: {
-    padding: "8px 16px",
-    background: "transparent",
-    color: "#fff",
-    border: "1px solid #fff",
-    borderRadius: "6px",
-    cursor: "pointer",
-  },
-
-  navPrimaryBtn: {
-    padding: "8px 16px",
-    background: "#2563eb",
-    color: "#fff",
-    border: "none",
-    borderRadius: "6px",
-    cursor: "pointer",
+    gap: "12px",
   },
 
   /* HERO */
   hero: {
-    height: "100vh",
-    position: "relative",
+    minHeight: "100vh",
     display: "flex",
     justifyContent: "center",
     alignItems: "center",
-    textAlign: "center",
+    position: "relative",
     paddingTop: "80px",
   },
 
-  bgImage: {
+  blob1: {
     position: "absolute",
-    width: "100%",
-    height: "100%",
-    objectFit: "cover",
+    top: "20%",
+    left: "15%",
+    width: "400px",
+    height: "400px",
+    background: "var(--accent-gradient)",
+    filter: "blur(100px)",
+    opacity: 0.15,
+    borderRadius: "50%",
     zIndex: 0,
   },
 
-  overlay: {
+  blob2: {
     position: "absolute",
-    width: "100%",
-    height: "100%",
-    background: "rgba(0,0,0,0.7)",
-    zIndex: 1,
+    bottom: "10%",
+    right: "15%",
+    width: "300px",
+    height: "300px",
+    background: "linear-gradient(135deg, #10b981 0%, #3b82f6 100%)",
+    filter: "blur(100px)",
+    opacity: 0.15,
+    borderRadius: "50%",
+    zIndex: 0,
   },
 
   heroContent: {
     position: "relative",
     zIndex: 2,
-    color: "#fff",
-    maxWidth: "700px",
+    maxWidth: "800px",
     padding: "20px",
+    textAlign: "center",
+    display: "flex",
+    flexDirection: "column",
+    alignItems: "center",
+  },
+
+  badge: {
+    display: "inline-flex",
+    alignItems: "center",
+    gap: "6px",
+    padding: "6px 12px",
+    background: "rgba(245, 158, 11, 0.1)",
+    border: "1px solid rgba(245, 158, 11, 0.2)",
+    borderRadius: "20px",
+    color: "#f59e0b",
+    fontSize: "12px",
+    fontWeight: "600",
+    marginBottom: "24px",
+    letterSpacing: "0.5px",
+    textTransform: "uppercase",
   },
 
   title: {
-    fontSize: "42px",
-    marginBottom: "20px",
-    fontWeight: "bold",
+    fontSize: "clamp(40px, 5vw, 64px)",
+    lineHeight: "1.1",
+    marginBottom: "24px",
+    fontWeight: "800",
+    letterSpacing: "-1px",
+  },
+
+  textGradient: {
+    background: "var(--accent-gradient)",
+    WebkitBackgroundClip: "text",
+    WebkitTextFillColor: "transparent",
   },
 
   subtitle: {
-    fontSize: "18px",
-    marginBottom: "30px",
-    color: "#e5e7eb",
+    fontSize: "clamp(16px, 2vw, 20px)",
+    lineHeight: "1.6",
+    marginBottom: "40px",
+    color: "var(--text-secondary)",
+    maxWidth: "600px",
   },
 
-  primaryBtn: {
-    padding: "14px 24px",
-    background: "#2563eb",
-    color: "#fff",
-    border: "none",
-    borderRadius: "8px",
-    cursor: "pointer",
-    boxShadow: "0 4px 14px rgba(37,99,235,0.4)",
-  },
-
-  secondaryBtn: {
-    padding: "12px 20px",
-    background: "#ccc",
-    border: "none",
-    borderRadius: "8px",
-    cursor: "pointer",
-    marginLeft: "10px",
+  heroActions: {
+    display: "flex",
+    gap: "16px",
+    flexWrap: "wrap",
+    justifyContent: "center",
   },
 
   /* FEATURES */
   features: {
-    padding: "60px 20px",
+    padding: "100px 24px",
+    position: "relative",
+    zIndex: 2,
+    background: "linear-gradient(to bottom, transparent, var(--bg-secondary))",
+  },
+
+  sectionHeader: {
     textAlign: "center",
+    marginBottom: "64px",
+  },
+
+  sectionTitle: {
+    fontSize: "36px",
+    fontWeight: "700",
+    marginBottom: "16px",
+  },
+
+  sectionSubtitle: {
+    color: "var(--text-secondary)",
+    fontSize: "18px",
   },
 
   featureGrid: {
-    display: "flex",
-    justifyContent: "center",
-    gap: "20px",
-    marginTop: "20px",
-    flexWrap: "wrap",
+    display: "grid",
+    gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))",
+    gap: "32px",
+    maxWidth: "1200px",
+    margin: "0 auto",
   },
 
   card: {
-    padding: "20px",
-    background: "#f4f4f4",
-    borderRadius: "10px",
-    width: "250px",
-    fontWeight: "bold",
+    padding: "32px",
+    textAlign: "left",
+    transition: "transform 0.3s ease",
+    cursor: "default",
+  },
+
+  iconWrapper: {
+    width: "48px",
+    height: "48px",
+    borderRadius: "12px",
+    background: "rgba(59, 130, 246, 0.1)",
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: "24px",
+  },
+
+  cardTitle: {
+    fontSize: "20px",
+    marginBottom: "12px",
+    fontWeight: "600",
+  },
+
+  cardDesc: {
+    color: "var(--text-secondary)",
+    lineHeight: "1.6",
   },
 
   /* FOOTER */
   footer: {
-    padding: "20px",
-    background: "#0f172a",
-    color: "#fff",
-    textAlign: "center",
+    padding: "32px 24px",
+    borderTop: "1px solid var(--glass-border)",
+    background: "var(--bg-secondary)",
+    marginTop: "auto",
+  },
+
+  footerContent: {
+    maxWidth: "1200px",
+    margin: "0 auto",
+    display: "flex",
+    justifyContent: "space-between",
+    alignItems: "center",
+    flexWrap: "wrap",
+    gap: "16px",
   },
 
   /* DIALOG */
@@ -259,7 +383,8 @@ const styles = {
     left: 0,
     width: "100%",
     height: "100%",
-    background: "rgba(0,0,0,0.6)",
+    background: "rgba(15, 23, 42, 0.8)",
+    backdropFilter: "blur(4px)",
     display: "flex",
     justifyContent: "center",
     alignItems: "center",
@@ -267,10 +392,20 @@ const styles = {
   },
 
   dialog: {
-    background: "#fff",
-    padding: "30px",
-    borderRadius: "10px",
+    padding: "40px",
+    width: "100%",
+    maxWidth: "400px",
     textAlign: "center",
-    width: "300px",
+  },
+
+  dialogIcon: {
+    width: "64px",
+    height: "64px",
+    borderRadius: "50%",
+    background: "rgba(59, 130, 246, 0.1)",
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+    margin: "0 auto 24px",
   },
 };
