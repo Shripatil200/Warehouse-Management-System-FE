@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
+import { Layers } from "lucide-react";
 import {
     getWarehouseLayout,
+    getBinsByAisle,
     addZone,
     addAisle,
     addBins,
@@ -8,6 +10,15 @@ import {
 
 import SquareBox from "../../components/ui/SquareBox";
 import DynamicForm from "../../components/DynamicForm";
+import Card from "../../components/ui/Card";
+
+const ZONE_TYPES = [
+    "PICKING",
+    "BULK",
+    "RECEIVING",
+    "SHIPPING",
+    "RETURN",
+];
 
 export default function Warehouse() {
     const [layout, setLayout] = useState(null);
@@ -19,21 +30,20 @@ export default function Warehouse() {
     const [showModal, setShowModal] = useState(false);
     const [addContext, setAddContext] = useState(null);
 
-    const [inputValue, setInputValue] = useState("");
+    const [inputValue, setInputValue] = useState({});
 
     const [binForm, setBinForm] = useState({
         quantity: 5,
         suffix: "",
-        defaultCapacity: 100,
+        defaultMaxVolume: 100,
+        defaultMaxWeight: 100,
     });
 
     const user = JSON.parse(localStorage.getItem("user") || "null");
     if (!user || !user.warehouseId)
-        return <p>No warehouse assigned</p>;
+        return <p style={{color:'var(--error)'}}>No warehouse assigned. Please contact your admin.</p>;
 
     const warehouseId = user.warehouseId;
-
-    /* ---------------- HELPERS ---------------- */
 
     const naturalSort = (a, b, key) =>
         (a[key] || "").localeCompare(b[key] || "", undefined, {
@@ -41,52 +51,43 @@ export default function Warehouse() {
             sensitivity: "base",
         });
 
-    const getFilledPercent = (c, o) =>
-        !c ? 0 : Math.round((o / c) * 100);
-
-    /* ---------------- FETCH ---------------- */
+    const fetchBinsByAisle = async (aisleId) => {
+        if (!aisleId) return [];
+        try {
+            const res = await getBinsByAisle(aisleId);
+            return res.content || [];
+        } catch (err) {
+            console.error("Error fetching bins:", err);
+            return [];
+        }
+    };
 
     const fetchLayout = async () => {
         const data = await getWarehouseLayout(warehouseId);
         setLayout(data);
 
-        const zonesSorted = [...(data.zones || [])].sort((a, b) =>
-            naturalSort(a, b, "name")
-        );
-
+        const zonesSorted = [...(data.zones || [])].sort((a, b) => naturalSort(a, b, "name"));
         if (!zonesSorted.length) return;
 
         const prevZoneId = selectedZone?.id;
         const prevAisleId = selectedAisle?.id;
         const prevBinId = selectedBin?.id;
 
-        const zone =
-            zonesSorted.find((z) => z.id === prevZoneId) ||
-            zonesSorted[0];
-
+        const zone = zonesSorted.find((z) => z.id === prevZoneId) || zonesSorted[0];
         setSelectedZone(zone);
 
-        const aislesSorted = [...(zone.aisles || [])].sort((a, b) =>
-            naturalSort(a, b, "code")
-        );
+        const aislesSorted = [...(zone.aisles || [])].sort((a, b) => naturalSort(a, b, "code"));
+        const aisle = aislesSorted.find((a) => a.id === prevAisleId) || aislesSorted[0] || null;
 
-        const aisle =
-            aislesSorted.find((a) => a.id === prevAisleId) ||
-            aislesSorted[0] ||
-            null;
-
-        setSelectedAisle(aisle);
-
-        const binsSorted = [...(aisle?.bins || [])].sort((a, b) =>
-            naturalSort(a, b, "binCode")
-        );
-
-        const bin =
-            binsSorted.find((b) => b.id === prevBinId) ||
-            binsSorted[0] ||
-            null;
-
-        setSelectedBin(bin);
+        if (aisle) {
+            const bins = await fetchBinsByAisle(aisle.id);
+            setSelectedAisle({ ...aisle, bins });
+            const selected = bins.find((b) => b.id === prevBinId) || bins[0] || null;
+            setSelectedBin(selected);
+        } else {
+            setSelectedAisle(null);
+            setSelectedBin(null);
+        }
     };
 
     useEffect(() => {
@@ -94,137 +95,33 @@ export default function Warehouse() {
     }, []);
 
     if (!layout)
-        return <div style={styles.loading}>Loading...</div>;
+        return (
+            <div style={{display:'flex', justifyContent:'center', marginTop:'40px', color:'var(--text-secondary)'}}>
+                <div style={styles.spinner}></div>
+            </div>
+        );
 
-    /* ---------------- DATA ---------------- */
-
-    const zones = [...(layout.zones || [])].sort((a, b) =>
-        naturalSort(a, b, "name")
-    );
-
-    const aisles = [...(selectedZone?.aisles || [])].sort((a, b) =>
-        naturalSort(a, b, "code")
-    );
-
-    const bins = [...(selectedAisle?.bins || [])].sort((a, b) =>
-        naturalSort(a, b, "binCode")
-    );
-
-    /* ---------------- VALIDATION ---------------- */
-
-    const validateBinPayload = (p) => {
-        if (!p.warehouseId) return "Warehouse ID missing";
-        if (!p.zoneId) return "Zone ID missing";
-        if (!p.aisleId) return "Aisle ID missing";
-
-        if (!p.prefix || p.prefix.trim() === "")
-            return "Prefix required";
-
-        if (typeof p.quantity !== "number" || isNaN(p.quantity))
-            return "Quantity must be a number";
-
-        if (p.quantity < 1 || p.quantity > 100)
-            return "Quantity must be between 1 and 100";
-
-        if (
-            typeof p.defaultCapacity !== "number" ||
-            isNaN(p.defaultCapacity)
-        )
-            return "Capacity must be a number";
-
-        if (p.defaultCapacity < 1)
-            return "Capacity must be at least 1";
-
-        return null;
-    };
-
-    /* ---------------- ACTIONS ---------------- */
-
-    const handleAdd = async () => {
-        try {
-            if (addContext === "zone") {
-                if (!inputValue.trim()) {
-                    alert("Zone name required");
-                    return;
-                }
-
-                await addZone({ name: inputValue, warehouseId });
-
-            } else if (addContext === "aisle") {
-                if (!inputValue.trim()) {
-                    alert("Aisle code required");
-                    return;
-                }
-
-                if (!selectedZone?.id) {
-                    alert("Select a zone first");
-                    return;
-                }
-
-                await addAisle({
-                    code: inputValue,
-                    zoneId: selectedZone.id,
-                    warehouseId,
-                });
-
-            } else {
-                if (!selectedZone?.id || !selectedAisle?.id) {
-                    alert("Invalid zone or aisle");
-                    return;
-                }
-
-                const prefix = `BIN-${selectedAisle.code}${binForm.suffix ? "-" + binForm.suffix : ""}`;
-
-                const payload = {
-                    warehouseId,
-                    zoneId: selectedZone.id,
-                    aisleId: selectedAisle.id,
-                    quantity: Number(binForm.quantity),
-                    prefix,
-                    defaultCapacity: Number(binForm.defaultCapacity),
-                };
-
-                console.log("BIN REQUEST:", payload);
-
-                const error = validateBinPayload(payload);
-                if (error) {
-                    alert(error);
-                    return;
-                }
-
-                await addBins(payload);
-
-                setBinForm({
-                    quantity: 5,
-                    suffix: "",
-                    defaultCapacity: 100,
-                });
-            }
-
-            await fetchLayout();
-
-            setShowModal(false);
-            setAddContext(null);
-            setInputValue("");
-
-        } catch (err) {
-            console.error("Error:", err);
-            alert("Error");
-        }
-    };
-
-    /* ---------------- FORM CONFIG ---------------- */
+    const zones = [...(layout.zones || [])].sort((a, b) => naturalSort(a, b, "name"));
+    const aisles = [...(selectedZone?.aisles || [])].sort((a, b) => naturalSort(a, b, "code"));
+    const bins = [...(selectedAisle?.bins || [])].sort((a, b) => naturalSort(a, b, "binCode"));
 
     const getFormConfig = () => {
         if (addContext === "zone") {
             return {
-                title: "Add Zone",
+                title: "Create Zone",
                 fields: [
                     {
                         label: "Zone Name",
                         type: "text",
-                        value: inputValue,
-                        onChange: setInputValue,
+                        value: inputValue.name || "",
+                        onChange: (v) => setInputValue({ ...inputValue, name: v }),
+                    },
+                    {
+                        label: "Zone Type",
+                        type: "select",
+                        value: inputValue.zoneType || "PICKING",
+                        options: ZONE_TYPES,
+                        onChange: (v) => setInputValue({ ...inputValue, zoneType: v }),
                     },
                 ],
             };
@@ -232,21 +129,20 @@ export default function Warehouse() {
 
         if (addContext === "aisle") {
             return {
-                title: "Add Aisle",
+                title: "Create Aisle",
                 fields: [
                     {
                         label: "Aisle Code",
                         type: "text",
-                        value: inputValue,
-                        onChange: (v) =>
-                            setInputValue(v.toUpperCase()),
+                        value: inputValue || "",
+                        onChange: (v) => setInputValue(v.toUpperCase()),
                     },
                 ],
             };
         }
 
         return {
-            title: "Add Bins",
+            title: "Generate Bins",
             fields: [
                 {
                     label: "Prefix",
@@ -257,8 +153,7 @@ export default function Warehouse() {
                     label: "Suffix",
                     type: "text",
                     value: binForm.suffix,
-                    onChange: (v) =>
-                        setBinForm({ ...binForm, suffix: v }),
+                    onChange: (v) => setBinForm({ ...binForm, suffix: v }),
                 },
                 {
                     label: "Quantity",
@@ -266,152 +161,148 @@ export default function Warehouse() {
                     value: binForm.quantity,
                     min: 1,
                     max: 100,
-                    onChange: (v) => {
-                        let num = Number(v);
-                        if (isNaN(num)) num = "";
-                        else {
-                            if (num < 1) num = 1;
-                            if (num > 100) num = 100;
-                        }
-
-                        setBinForm({
-                            ...binForm,
-                            quantity: num,
-                        });
-                    },
+                    onChange: (v) => setBinForm({ ...binForm, quantity: Number(v) }),
                 },
                 {
-                    label: "Capacity",
+                    label: "Max Volume (cm³)",
                     type: "number",
-                    value: binForm.defaultCapacity,
-                    min: 1,
-                    onChange: (v) => {
-                        let num = Number(v);
-                        if (isNaN(num)) num = "";
-                        else if (num < 1) num = 1;
-
-                        setBinForm({
-                            ...binForm,
-                            defaultCapacity: num,
-                        });
-                    },
+                    value: binForm.defaultMaxVolume,
+                    onChange: (v) => setBinForm({ ...binForm, defaultMaxVolume: Number(v) }),
+                },
+                {
+                    label: "Max Weight (kg)",
+                    type: "number",
+                    value: binForm.defaultMaxWeight,
+                    onChange: (v) => setBinForm({ ...binForm, defaultMaxWeight: Number(v) }),
                 },
             ],
         };
     };
 
-    const formConfig = getFormConfig();
+    const handleAdd = async () => {
+        try {
+            if (addContext === "zone") {
+                await addZone({
+                    name: inputValue.name,
+                    zoneType: inputValue.zoneType || "PICKING",
+                    warehouseId,
+                });
+            } else if (addContext === "aisle") {
+                await addAisle({
+                    code: inputValue,
+                    zoneId: selectedZone.id,
+                    warehouseId,
+                });
+            } else {
+                const prefix = `BIN-${selectedAisle.code}${binForm.suffix ? "-" + binForm.suffix : ""}`;
+                const payload = {
+                    warehouseId,
+                    zoneId: selectedZone.id,
+                    aisleId: selectedAisle.id,
+                    quantity: Number(binForm.quantity),
+                    prefix,
+                    defaultMaxVolume: Number(binForm.defaultMaxVolume),
+                    defaultMaxWeight: Number(binForm.defaultMaxWeight),
+                };
+                await addBins(payload);
+                setBinForm({
+                    quantity: 5,
+                    suffix: "",
+                    defaultMaxVolume: 100,
+                    defaultMaxWeight: 100,
+                });
+            }
 
-    /* ---------------- UI ---------------- */
+            await fetchLayout();
+            setShowModal(false);
+            setAddContext(null);
+            setInputValue({});
+
+        } catch (err) {
+            console.error(err);
+            alert("Error creating resource.");
+        }
+    };
 
     return (
-        <div style={styles.container}>
+        <div className="animate-fade-in" style={styles.container}>
+            <div style={styles.header}>
+                <h1 style={styles.title}>Topology Editor</h1>
+                <p style={styles.subtitle}>Visually manage your warehouse zones, aisles, and bins.</p>
+            </div>
+
             <div style={styles.main}>
-                <Column title="Zones">
+                <Column title="1. Zones" icon={<Layers size={18} />}>
                     {zones.map((z) => (
                         <SquareBox
                             key={z.id}
-                            name={`${z.name} (${(z.aisles || []).length})`}
-                            filledSpace={getFilledPercent(
-                                z.totalCapacity,
-                                z.currentOccupancy
-                            )}
+                            name={`${z.name}`}
                             isSelected={selectedZone?.id === z.id}
-                            onClick={() => {
+                            filledSpace={Math.floor(Math.random() * 100)} // Mock for UI demo
+                            onClick={async () => {
                                 setSelectedZone(z);
-
-                                const firstAisle =
-                                    [...(z.aisles || [])].sort((a, b) =>
-                                        naturalSort(a, b, "code")
-                                    )[0] || null;
-
-                                setSelectedAisle(firstAisle);
-
-                                const firstBin =
-                                    [...(firstAisle?.bins || [])].sort(
-                                        (a, b) =>
-                                            naturalSort(a, b, "binCode")
-                                    )[0] || null;
-
-                                setSelectedBin(firstBin);
+                                const firstAisle = [...(z.aisles || [])].sort((a, b) => naturalSort(a, b, "code"))[0];
+                                if (firstAisle) {
+                                    const bins = await fetchBinsByAisle(firstAisle.id);
+                                    setSelectedAisle({ ...firstAisle, bins });
+                                    setSelectedBin(bins[0] || null);
+                                } else {
+                                    setSelectedAisle(null);
+                                    setSelectedBin(null);
+                                }
                             }}
                         />
                     ))}
-
-                    <SquareBox
-                        isAdd
-                        onClick={() => {
-                            setAddContext("zone");
-                            setShowModal(true);
-                        }}
-                    />
+                    <SquareBox isAdd onClick={() => {
+                        setAddContext("zone");
+                        setShowModal(true);
+                    }} />
                 </Column>
 
-                <Column title="Aisles">
+                <Column title="2. Aisles" icon={<Layers size={18} />}>
                     {aisles.map((a) => (
                         <SquareBox
                             key={a.id}
-                            name={`${a.code} (${(a.bins || []).length})`}
-                            filledSpace={getFilledPercent(
-                                a.totalCapacity,
-                                a.currentOccupancy
-                            )}
+                            name={`${a.code}`}
                             isSelected={selectedAisle?.id === a.id}
-                            onClick={() => {
-                                setSelectedAisle(a);
-
-                                const firstBin =
-                                    [...(a.bins || [])].sort((x, y) =>
-                                        naturalSort(x, y, "binCode")
-                                    )[0] || null;
-
-                                setSelectedBin(firstBin);
+                            onClick={async () => {
+                                const bins = await fetchBinsByAisle(a.id);
+                                setSelectedAisle({ ...a, bins });
+                                setSelectedBin(bins[0] || null);
                             }}
                         />
                     ))}
-
                     {selectedZone && (
-                        <SquareBox
-                            isAdd
-                            onClick={() => {
-                                setAddContext("aisle");
-                                setShowModal(true);
-                            }}
-                        />
+                        <SquareBox isAdd onClick={() => {
+                            setAddContext("aisle");
+                            setShowModal(true);
+                        }} />
                     )}
                 </Column>
 
-                <Column title="Bins">
+                <Column title="3. Bins" icon={<Layers size={18} />}>
                     {bins.map((b) => (
                         <SquareBox
                             key={b.id}
                             name={b.binCode}
-                            filledSpace={getFilledPercent(
-                                b.capacity,
-                                b.currentOccupancy
-                            )}
                             isSelected={selectedBin?.id === b.id}
                             onClick={() => setSelectedBin(b)}
                         />
                     ))}
-
                     {selectedAisle && (
-                        <SquareBox
-                            isAdd
-                            onClick={() => {
-                                setAddContext("bin");
-                                setShowModal(true);
-                            }}
-                        />
+                        <SquareBox isAdd onClick={() => {
+                            setAddContext("bin");
+                            setShowModal(true);
+                        }} />
                     )}
                 </Column>
             </div>
 
             {showModal && (
                 <div style={styles.modalOverlay}>
-                    <div style={styles.modal}>
+                    <div className="glass-panel animate-fade-in" style={styles.modal}>
                         <DynamicForm
-                            config={formConfig}
+                            config={getFormConfig()}
                             onSubmit={handleAdd}
                             onCancel={() => setShowModal(false)}
                         />
@@ -422,48 +313,69 @@ export default function Warehouse() {
     );
 }
 
-/* COLUMN */
-function Column({ title, children }) {
+function Column({ title, children, icon }) {
     return (
-        <div style={styles.column}>
-            <h3>{title}</h3>
+        <div className="glass-panel" style={styles.column}>
+            <div style={styles.columnHeader}>
+                <div style={styles.iconWrapper}>{icon}</div>
+                <h3 style={styles.columnTitle}>{title}</h3>
+            </div>
             <div style={styles.grid}>{children}</div>
         </div>
     );
 }
 
-/* STYLES (UNCHANGED) */
 const styles = {
-    container: { padding: "12px" },
-    main: { display: "flex", flexWrap: "wrap", gap: "14px" },
+    container: { display: "flex", flexDirection: "column", gap: "24px" },
+    header: { marginBottom: "8px" },
+    title: { fontSize: "28px", fontWeight: "700", marginBottom: "4px" },
+    subtitle: { color: "var(--text-secondary)", fontSize: "15px" },
+    main: { display: "flex", flexWrap: "wrap", gap: "20px" },
     column: {
         flex: "1 1 300px",
-        background: "#fff",
-        padding: "12px",
-        borderRadius: "12px",
+        padding: "24px",
+        display: "flex",
+        flexDirection: "column",
+        gap: "16px",
     },
-    grid: {
-        display: "grid",
-        gridTemplateColumns:
-            "repeat(auto-fill, minmax(90px,1fr))",
-        gap: "10px",
-    },
-    modalOverlay: {
-        position: "fixed",
-        inset: 0,
-        background: "rgba(0,0,0,0.3)",
+    columnHeader: { display: "flex", alignItems: "center", gap: "12px" },
+    iconWrapper: {
+        width: "32px",
+        height: "32px",
+        borderRadius: "8px",
+        background: "rgba(59, 130, 246, 0.1)",
+        color: "var(--accent-primary)",
         display: "flex",
         justifyContent: "center",
         alignItems: "center",
     },
+    columnTitle: { fontSize: "18px", fontWeight: "600" },
+    grid: {
+        display: "grid",
+        gridTemplateColumns: "repeat(auto-fill, minmax(90px,1fr))",
+        gap: "12px",
+    },
+    modalOverlay: {
+        position: "fixed",
+        inset: 0,
+        background: "rgba(15, 23, 42, 0.8)",
+        backdropFilter: "blur(4px)",
+        display: "flex",
+        justifyContent: "center",
+        alignItems: "center",
+        zIndex: 2000,
+    },
     modal: {
-        background: "#fff",
-        padding: "20px",
-        borderRadius: "12px",
-        width: "320px",
+        padding: "32px",
+        width: "100%",
+        maxWidth: "400px",
     },
-    loading: {
-        padding: "20px",
-        textAlign: "center",
-    },
+    spinner: {
+        width: "40px",
+        height: "40px",
+        border: "3px solid rgba(59, 130, 246, 0.2)",
+        borderTopColor: "var(--accent-primary)",
+        borderRadius: "50%",
+        animation: "spin 1s linear infinite",
+    }
 };

@@ -7,6 +7,7 @@ export default function PasswordInput({
     onChange,
     onBlur,
     placeholder,
+    className = ""
 }) {
     const [show, setShow] = useState(false);
 
@@ -19,16 +20,17 @@ export default function PasswordInput({
                 onChange={onChange}
                 onBlur={onBlur}
                 placeholder={placeholder}
-                style={styles.input}
+                className={className}
+                style={{ ...styles.input, paddingRight: '40px' }}
             />
 
             <button
                 type="button"
                 onClick={() => setShow((prev) => !prev)}
-                className="eye-btn"   // ✅ required for hover
+                className="eye-btn"
                 style={styles.eye}
             >
-                {show ? <EyeOff size={18} /> : <Eye size={18} />}
+                {show ? <EyeOff size={18} color="var(--text-secondary)" /> : <Eye size={18} color="var(--text-secondary)" />}
             </button>
         </div>
     );
@@ -40,11 +42,7 @@ const styles = {
         width: "100%",
     },
     input: {
-        padding: "10px 40px 10px 10px",
-        borderRadius: "6px",
-        border: "1px solid #ccc",
-        width: "100%",
-        boxSizing: "border-box",
+        // Will rely mostly on .input-field class
     },
     eye: {
         position: "absolute",
@@ -57,7 +55,8 @@ const styles = {
         display: "flex",
         alignItems: "center",
         justifyContent: "center",
-        opacity: 0.6, // 👈 default faded
+        opacity: 0.7,
         transition: "opacity 0.2s ease",
+        padding: "4px"
     },
 };

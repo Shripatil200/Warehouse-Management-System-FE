@@ -1,12 +1,14 @@
 import { useNavigate, useLocation } from "react-router-dom";
 import {
-    FaChartBar,
-    FaWarehouse,
-    FaUsers,
-    FaBoxes,
-    FaShoppingCart,
-    FaTruck
-} from "react-icons/fa";
+    LayoutDashboard,
+    Factory,
+    Users,
+    Package,
+    ShoppingCart,
+    Truck,
+    Menu,
+    Boxes
+} from "lucide-react";
 
 import { menuItems } from "../utils/menuConfig";
 
@@ -14,43 +16,59 @@ export default function Sidebar({ collapsed, setCollapsed, isMobile }) {
     const navigate = useNavigate();
     const location = useLocation();
 
-    // ✅ attach icons here (UI unchanged)
     const menuWithIcons = [
-        { ...menuItems[0], icon: <FaChartBar /> },
-        { ...menuItems[1], icon: <FaWarehouse /> },
-        { ...menuItems[2], icon: <FaUsers /> },
-        { ...menuItems[3], icon: <FaBoxes /> },
-        { ...menuItems[4], icon: <FaShoppingCart /> },
-        { ...menuItems[5], icon: <FaTruck /> },
+        { ...menuItems[0], icon: <LayoutDashboard size={20} /> },
+        { ...menuItems[1], icon: <Factory size={20} /> },
+        { ...menuItems[2], icon: <Users size={20} /> },
+        { ...menuItems[3], icon: <Package size={20} /> },
+        { ...menuItems[4], icon: <ShoppingCart size={20} /> },
+        { ...menuItems[5], icon: <Truck size={20} /> },
     ];
 
     return (
         <div
+            className="glass-panel"
             style={{
                 ...styles.sidebar,
                 width: isMobile
-                    ? "240px"
+                    ? "260px"
                     : collapsed
-                        ? "70px"
-                        : "240px",
-
+                        ? "80px"
+                        : "260px",
                 transform: isMobile
                     ? collapsed
                         ? "translateX(-100%)"
                         : "translateX(0)"
                     : "translateX(0)",
+                borderRadius: isMobile ? "0 16px 16px 0" : "0",
+                borderTop: "none",
+                borderBottom: "none",
+                borderLeft: "none",
             }}
         >
             {/* Header */}
-            <div style={styles.header}>
-                {!collapsed && <span>WMS</span>}
+            <div style={{...styles.header, justifyContent: collapsed && !isMobile ? "center" : "space-between"}}>
+                <div style={{display: collapsed && !isMobile ? "none" : "flex", alignItems: "center", gap: "10px"}}>
+                    <div style={styles.logoIcon}>
+                        <Boxes size={22} color="var(--accent-primary)" />
+                    </div>
+                    <span style={styles.logoText}>WMS Pro</span>
+                </div>
 
-                {!isMobile && (
+                {(!collapsed && !isMobile) && (
                     <button
-                        onClick={() => setCollapsed(prev => !prev)}
+                        onClick={() => setCollapsed(true)}
                         style={styles.toggleBtn}
                     >
-                        ☰
+                        <Menu size={20} />
+                    </button>
+                )}
+                {(collapsed && !isMobile) && (
+                    <button
+                        onClick={() => setCollapsed(false)}
+                        style={styles.toggleBtnCollapsed}
+                    >
+                        <Menu size={20} />
                     </button>
                 )}
             </div>
@@ -58,7 +76,7 @@ export default function Sidebar({ collapsed, setCollapsed, isMobile }) {
             {/* Menu */}
             <div style={styles.menu}>
                 {menuWithIcons.map((item) => {
-                    const active = location.pathname.startsWith(item.path);
+                    const active = location.pathname.startsWith(item.path) || (location.pathname === "/dashboard" && item.path === "/dashboard/analysis");
 
                     return (
                         <div
@@ -69,18 +87,23 @@ export default function Sidebar({ collapsed, setCollapsed, isMobile }) {
                             }}
                             style={{
                                 ...styles.item,
-                                background: active ? "#2563eb" : "transparent",
-                                color: active ? "#fff" : "#333",
-                                justifyContent:
-                                    collapsed && !isMobile
-                                        ? "center"
-                                        : "flex-start",
+                                background: active ? "var(--accent-gradient)" : "transparent",
+                                color: active ? "#fff" : "var(--text-secondary)",
+                                boxShadow: active ? "0 4px 15px rgba(59, 130, 246, 0.3)" : "none",
+                                justifyContent: collapsed && !isMobile ? "center" : "flex-start",
+                                padding: collapsed && !isMobile ? "14px" : "12px 16px",
+                            }}
+                            onMouseEnter={(e) => {
+                                if (!active) e.currentTarget.style.background = "rgba(255,255,255,0.05)";
+                            }}
+                            onMouseLeave={(e) => {
+                                if (!active) e.currentTarget.style.background = "transparent";
                             }}
                         >
-                            <span style={styles.icon}>{item.icon}</span>
+                            <span style={{...styles.icon, color: active ? "#fff" : "inherit"}}>{item.icon}</span>
 
                             {(!collapsed || isMobile) && (
-                                <span>{item.label}</span>
+                                <span style={{fontWeight: active ? "600" : "500"}}>{item.label}</span>
                             )}
                         </div>
                     );
@@ -93,50 +116,81 @@ export default function Sidebar({ collapsed, setCollapsed, isMobile }) {
 const styles = {
     sidebar: {
         height: "100vh",
-        background: "#fff",
-        borderRight: "1px solid #eee",
-        transition: "all 0.3s ease",
+        transition: "all 0.3s cubic-bezier(0.4, 0, 0.2, 1)",
         position: "fixed",
         left: 0,
         top: 0,
         display: "flex",
         flexDirection: "column",
         zIndex: 1000,
+        background: "var(--bg-secondary)", // Solid fallback
     },
 
     header: {
         display: "flex",
-        height: "30px",
-        justifyContent: "space-between",
+        height: "70px",
         alignItems: "center",
-        padding: "15px",
-        borderBottom: "1px solid #eee",
-        fontWeight: "600",
+        padding: "0 20px",
+        borderBottom: "1px solid var(--glass-border)",
+    },
+
+    logoIcon: {
+        background: "rgba(59, 130, 246, 0.1)",
+        padding: "6px",
+        borderRadius: "8px",
+        display: "flex",
+    },
+
+    logoText: {
+        fontSize: "18px",
+        fontWeight: "700",
+        color: "var(--text-primary)",
+        letterSpacing: "0.5px",
     },
 
     toggleBtn: {
-        background: "none",
-        border: "none",
-        fontSize: "18px",
+        background: "rgba(255,255,255,0.05)",
+        border: "1px solid var(--glass-border)",
+        color: "var(--text-secondary)",
         cursor: "pointer",
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        padding: "6px",
+        borderRadius: "6px",
+        transition: "all 0.2s",
+    },
+
+    toggleBtnCollapsed: {
+        background: "transparent",
+        border: "none",
+        color: "var(--text-secondary)",
+        cursor: "pointer",
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        padding: "6px",
     },
 
     menu: {
-        padding: "10px",
+        padding: "20px 12px",
+        display: "flex",
+        flexDirection: "column",
+        gap: "8px",
     },
 
     item: {
         display: "flex",
         alignItems: "center",
-        gap: "10px",
-        padding: "12px",
-        borderRadius: "8px",
+        gap: "12px",
+        borderRadius: "10px",
         cursor: "pointer",
-        marginBottom: "10px",
-        transition: "0.2s",
+        transition: "all 0.2s ease",
     },
 
     icon: {
-        fontSize: "18px",
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
     },
 };

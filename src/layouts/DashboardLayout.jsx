@@ -12,7 +12,6 @@ export default function DashboardLayout() {
             const mobile = window.innerWidth < 768;
             setIsMobile(mobile);
 
-            // Only control mobile default
             if (mobile) {
                 setCollapsed(true);
             }
@@ -47,8 +46,8 @@ export default function DashboardLayout() {
                     marginLeft: isMobile
                         ? "0px"
                         : collapsed
-                            ? "70px"
-                            : "240px",
+                            ? "80px"
+                            : "260px",
                 }}
             >
                 <Header
@@ -68,21 +67,28 @@ const styles = {
     container: {
         display: "flex",
         minHeight: "100vh",
-        background: "#f4f6f8",
+        background: "var(--bg-primary)",
+        color: "var(--text-primary)",
         overflowX: "hidden",
     },
 
     main: {
         flex: 1,
-        transition: "margin 0.3s ease",
+        transition: "margin 0.3s cubic-bezier(0.4, 0, 0.2, 1)",
         width: "100%",
-        overflowX: "hidden",
+        display: "flex",
+        flexDirection: "column",
+        minHeight: "100vh",
     },
 
     content: {
-        padding: "14px",
+        padding: "24px",
         boxSizing: "border-box",
         width: "100%",
+        flex: 1,
+        overflowY: "auto",
+        position: "relative",
+        zIndex: 1,
     },
 
     overlay: {
@@ -91,7 +97,9 @@ const styles = {
         left: 0,
         width: "100%",
         height: "100%",
-        background: "rgba(0,0,0,0.3)",
+        background: "rgba(15, 23, 42, 0.7)",
+        backdropFilter: "blur(4px)",
         zIndex: 999,
+        transition: "opacity 0.3s ease",
     },
 };
