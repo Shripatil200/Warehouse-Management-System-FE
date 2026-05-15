@@ -90,27 +90,19 @@ export default function Analysis() {
 
                 <Card title="Recent Activity">
                     <div style={styles.activityList}>
-                        <div style={styles.activityItem}>
-                            <div style={styles.activityIcon}><Activity size={16} /></div>
-                            <div>
-                                <p style={styles.activityText}>New inbound shipment received</p>
-                                <span style={styles.activityTime}>2 hours ago</span>
-                            </div>
-                        </div>
-                        <div style={styles.activityItem}>
-                            <div style={{...styles.activityIcon, background: 'rgba(239, 68, 68, 0.1)', color: '#ef4444'}}><AlertTriangle size={16} /></div>
-                            <div>
-                                <p style={styles.activityText}>SKU-492 is running low</p>
-                                <span style={styles.activityTime}>5 hours ago</span>
-                            </div>
-                        </div>
-                        <div style={styles.activityItem}>
-                            <div style={{...styles.activityIcon, background: 'rgba(16, 185, 129, 0.1)', color: '#10b981'}}><TrendingUp size={16} /></div>
-                            <div>
-                                <p style={styles.activityText}>Order #8892 dispatched</p>
-                                <span style={styles.activityTime}>1 day ago</span>
-                            </div>
-                        </div>
+                        {data.recentActivity?.length > 0 ? (
+                            data.recentActivity.map((activity, i) => (
+                                <div key={i} style={styles.activityItem}>
+                                    <div style={styles.activityIcon}><Activity size={16} /></div>
+                                    <div>
+                                        <p style={styles.activityText}>{activity.message}</p>
+                                        <span style={styles.activityTime}>{activity.timeAgo || 'Just now'}</span>
+                                    </div>
+                                </div>
+                            ))
+                        ) : (
+                            <div style={styles.emptyState}>No recent activity data provided by backend.</div>
+                        )}
                     </div>
                 </Card>
             </div>

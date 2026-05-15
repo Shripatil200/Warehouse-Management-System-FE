@@ -238,7 +238,7 @@ export default function Warehouse() {
                             key={z.id}
                             name={`${z.name}`}
                             isSelected={selectedZone?.id === z.id}
-                            filledSpace={Math.floor(Math.random() * 100)} // Mock for UI demo
+                            filledSpace={z.totalCapacity > 0 ? Math.round((z.currentOccupancy / z.totalCapacity) * 100) : 0}
                             onClick={async () => {
                                 setSelectedZone(z);
                                 const firstAisle = [...(z.aisles || [])].sort((a, b) => naturalSort(a, b, "code"))[0];
@@ -265,6 +265,7 @@ export default function Warehouse() {
                             key={a.id}
                             name={`${a.code}`}
                             isSelected={selectedAisle?.id === a.id}
+                            filledSpace={a.totalCapacity > 0 ? Math.round((a.currentOccupancy / a.totalCapacity) * 100) : 0}
                             onClick={async () => {
                                 const bins = await fetchBinsByAisle(a.id);
                                 setSelectedAisle({ ...a, bins });
@@ -286,6 +287,7 @@ export default function Warehouse() {
                             key={b.id}
                             name={b.binCode}
                             isSelected={selectedBin?.id === b.id}
+                            filledSpace={b.fillPercentage || 0}
                             onClick={() => setSelectedBin(b)}
                         />
                     ))}
