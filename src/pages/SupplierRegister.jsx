@@ -257,6 +257,7 @@ export default function SupplierRegister() {
                             onChange={handleChange}
                             onBlur={handleBlur}
                             placeholder="At least 8 characters"
+                            className="input-field"
                         />
                         {touched.password && errors.password && (
                             <p style={styles.error}>{errors.password}</p>
