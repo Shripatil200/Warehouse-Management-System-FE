@@ -130,31 +130,42 @@ export default function Welcome() {
       {/* 💬 DIALOG */}
       {openDialog && (
         <div style={styles.dialogOverlay}>
-          <div className="glass-panel animate-fade-in" style={styles.dialog}>
+          <div className="glass-panel animate-fade-in" style={{ ...styles.dialog, maxWidth: '440px' }}>
             <div style={styles.dialogIcon}>
               <Boxes size={32} color="var(--accent-primary)" />
             </div>
-            <h3 style={{ marginBottom: '8px', fontSize: '24px' }}>Initialize Workspace</h3>
+            <h3 style={{ marginBottom: '8px', fontSize: '24px' }}>Welcome to WMS Pro</h3>
             <p style={{ color: 'var(--text-secondary)', marginBottom: '24px' }}>
-              Set up your first warehouse environment to get started.
+              Select a portal to access your workspace.
             </p>
 
-            <div style={{ display: 'flex', gap: '12px', justifyContent: 'center' }}>
-              <button
-                className="btn-secondary"
-                style={{ flex: 1 }}
-                onClick={() => setOpenDialog(false)}
-              >
-                Cancel
-              </button>
-              <button
-                className="btn-primary"
-                style={{ flex: 1 }}
-                onClick={() => navigate("/create-warehouse")}
-              >
-                Create Now
-              </button>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '16px', marginBottom: '24px' }}>
+              <div style={styles.portalChoice}>
+                <h4 style={styles.portalTitle}>Warehouse Environment</h4>
+                <p style={styles.portalDesc}>For managers, administrators, and staff operators.</p>
+                <div style={{ display: 'flex', gap: '10px', marginTop: '10px' }}>
+                  <button className="btn-secondary" style={{ flex: 1, padding: '8px' }} onClick={() => navigate("/login")}>Login</button>
+                  <button className="btn-primary" style={{ flex: 1, padding: '8px' }} onClick={() => navigate("/create-warehouse")}>Setup</button>
+                </div>
+              </div>
+
+              <div style={styles.portalChoice}>
+                <h4 style={styles.portalTitle}>Consignment Supplier</h4>
+                <p style={styles.portalDesc}>For suppliers managing agreements, stock catalogs, and yield payments.</p>
+                <div style={{ display: 'flex', gap: '10px', marginTop: '10px' }}>
+                  <button className="btn-secondary" style={{ flex: 1, padding: '8px' }} onClick={() => navigate("/login")}>Login</button>
+                  <button className="btn-primary" style={{ flex: 1, padding: '8px', background: 'linear-gradient(135deg, #10b981 0%, #3b82f6 100%)' }} onClick={() => navigate("/supplier-register")}>Register</button>
+                </div>
+              </div>
             </div>
+
+            <button
+              className="btn-secondary"
+              style={{ width: '100%', padding: '10px' }}
+              onClick={() => setOpenDialog(false)}
+            >
+              Close
+            </button>
           </div>
         </div>
       )}
@@ -407,5 +418,24 @@ const styles = {
     alignItems: "center",
     justifyContent: "center",
     margin: "0 auto 24px",
+  },
+
+  portalChoice: {
+    background: "rgba(255, 255, 255, 0.03)",
+    border: "1px solid var(--glass-border)",
+    padding: "16px",
+    borderRadius: "12px",
+    textAlign: "left",
+  },
+  portalTitle: {
+    fontSize: "16px",
+    fontWeight: "600",
+    marginBottom: "4px",
+    color: "var(--text-primary)",
+  },
+  portalDesc: {
+    fontSize: "12px",
+    color: "var(--text-secondary)",
+    margin: 0,
   },
 };

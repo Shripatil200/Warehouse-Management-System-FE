@@ -1,13 +1,18 @@
 import React, { useEffect, useState } from "react";
-import { Package, Plus, Search, Layers, Activity, FileText, BarChart3, AlertTriangle, ArrowUpRight, ArrowDownRight, X } from "lucide-react";
+import { Package, Plus, Search, Layers, Activity, FileText, BarChart3, AlertTriangle, ArrowUpRight, ArrowDownRight, X, Edit2, Trash2, FolderTree, Barcode } from "lucide-react";
+import { PrivateAPI } from "../../services/api";
 import {
     getProducts,
     getGlobalSummary,
     getTransactionHistory,
     getLowStockReport,
     createProduct,
+    updateProduct,
+    deleteProduct,
     getCategories,
-    createCategory
+    createCategory,
+    updateCategory,
+    deleteCategory
 } from "../../services/inventoryService";
 
 import Card from "../../components/ui/Card";
@@ -22,27 +27,45 @@ const Inventory = () => {
     const [categories, setCategories] = useState([]);
     const [loading, setLoading] = useState(false);
     
+    const [page, setPage] = useState(0);
+    const [totalPages, setTotalPages] = useState(1);
+    
     const [search, setSearch] = useState("");
     const [showProductModal, setShowProductModal] = useState(false);
     const [showCategoryModal, setShowCategoryModal] = useState(false);
 
     const [kpis, setKpis] = useState({ totalValue: 0, lowStock: 0, totalSkus: 0 });
 
+    const [barcodeSku, setBarcodeSku] = useState("");
+    const [barcodeLoading, setBarcodeLoading] = useState(false);
+    const [barcodeUrl, setBarcodeUrl] = useState(null);
+
     const [productForm, setProductForm] = useState({
         name: "", sku: "", description: "", sellingPrice: 0, costPrice: 0,
-        uom: "PCS", weight: 1, length: 10, width: 10, height: 10, barcode: "", categoryId: ""
+        uom: "PCS", weight: 1, length: 10, width: 10, height: 10, barcode: "", categoryId: "",
+        minThreshold: 10, minReplenishThreshold: 5, maxPickFaceCapacity: 50, maxThreshold: 1000,
+        isSerialized: false, isBatchTracked: false
     });
 
-    const [categoryForm, setCategoryForm] = useState({ name: "", description: "" });
+    const [categoryForm, setCategoryForm] = useState({ 
+        name: "", description: "", parentCategoryId: "", preferredZoneId: "" 
+    });
 
-    useEffect(() => { loadData(); }, [activeTab]);
+    useEffect(() => { 
+        if (activeTab === "PRODUCTS") {
+            setPage(0); // Reset page on tab change
+        }
+    }, [activeTab]);
+
+    useEffect(() => { loadData(); }, [activeTab, page]);
 
     const loadData = async () => {
         setLoading(true);
         try {
             if (activeTab === "PRODUCTS") {
-                const [prodRes, catRes] = await Promise.all([getProducts(), getCategories()]);
+                const [prodRes, catRes] = await Promise.all([getProducts({ page, size: 10 }), getCategories({ size: 100 })]);
                 setProducts(prodRes.data?.content || []);
+                setTotalPages(prodRes.data?.totalPages || 1);
                 setCategories(catRes.data?.content || []);
             } else if (activeTab === "SUMMARY") {
                 const [summaryRes, lowStockRes] = await Promise.all([
@@ -67,29 +90,88 @@ const Inventory = () => {
         }
     };
 
+    const handleShowBarcode = async (sku) => {
+        setBarcodeSku(sku);
+        setBarcodeLoading(true);
+        try {
+            const res = await PrivateAPI.get(`/barcode/product/${sku}`, { responseType: 'blob' });
+            const blobUrl = URL.createObjectURL(res.data);
+            setBarcodeUrl(blobUrl);
+        } catch (err) {
+            alert("Failed to load barcode");
+        } finally {
+            setBarcodeLoading(false);
+        }
+    };
+
+    const [editingProductId, setEditingProductId] = useState(null);
+    const [editingCategoryId, setEditingCategoryId] = useState(null);
+
     const handleCreateProduct = async () => {
         try {
-            await createProduct(productForm);
+            if (editingProductId) {
+                await updateProduct(editingProductId, productForm);
+                setEditingProductId(null);
+            } else {
+                await createProduct(productForm);
+            }
             setShowProductModal(false);
             loadData();
         } catch (err) {
-            alert(err.response?.data?.message || "Failed to create product");
+            alert(err.response?.data?.message || "Failed to save product");
+        }
+    };
+
+    const handleDeleteProduct = async (id) => {
+        if (!window.confirm("Are you sure you want to deactivate this product?")) return;
+        try {
+            await deleteProduct(id);
+            loadData();
+        } catch (err) {
+            alert("Failed to delete product");
         }
     };
 
     const handleCreateCategory = async () => {
         try {
-            await createCategory(categoryForm);
+            if (editingCategoryId) {
+                await updateCategory(editingCategoryId, categoryForm);
+                setEditingCategoryId(null);
+            } else {
+                await createCategory(categoryForm);
+            }
             setShowCategoryModal(false);
-            const catRes = await getCategories();
-            setCategories(catRes.data?.content || []);
+            loadData();
         } catch (err) {
-            alert("Failed to create category");
+            alert("Failed to save category");
         }
+    };
+
+    const handleDeleteCategory = async (id) => {
+        if (!window.confirm("Are you sure you want to delete this category?")) return;
+        try {
+            await deleteCategory(id);
+            loadData();
+        } catch (err) {
+            alert(err.response?.data?.message || "Failed to delete category");
+        }
+    };
+
+    const openEditProduct = (p) => {
+        setProductForm(p);
+        setEditingProductId(p.id);
+        setShowProductModal(true);
+    };
+
+    const openEditCategory = (c) => {
+        setCategoryForm({ name: c.name, description: c.description, parentCategoryId: c.parentCategoryId || "", preferredZoneId: c.preferredZoneId || "" });
+        setEditingCategoryId(c.id);
+        setShowCategoryModal(true);
     };
 
     const TABS = [
         { id: "PRODUCTS", label: "Product Catalog", icon: <Package size={16} /> },
+        { id: "CATEGORIES", label: "Categories", icon: <FolderTree size={16} /> },
         { id: "SUMMARY", label: "Inventory Summary", icon: <BarChart3 size={16} /> },
         { id: "LOGS", label: "Audit Logs", icon: <Activity size={16} /> }
     ];
@@ -147,16 +229,65 @@ const Inventory = () => {
                                     <th style={styles.th}>Name</th>
                                     <th style={styles.th}>Selling Price</th>
                                     <th style={styles.th}>Category</th>
+                                    <th style={{...styles.th, textAlign: 'right'}}>Actions</th>
                                 </tr>
                             </thead>
                             <tbody>
-                                {loading ? <tr><td colSpan="4" style={styles.emptyState}>Loading products...</td></tr> :
+                                {loading ? <tr><td colSpan="5" style={styles.emptyState}>Loading products...</td></tr> :
                                  products.filter(p => p.name.toLowerCase().includes(search.toLowerCase()) || p.sku.toLowerCase().includes(search.toLowerCase())).map(p => (
                                     <tr key={p.id} style={styles.tr}>
                                         <td style={styles.td}><span style={styles.skuBadge}>{p.sku}</span></td>
                                         <td style={{...styles.td, fontWeight: '500'}}>{p.name}</td>
                                         <td style={{...styles.td, color:'var(--success)', fontWeight:'600'}}>₹{p.sellingPrice}</td>
                                         <td style={styles.td}>{p.categoryName || '-'}</td>
+                                        <td style={{...styles.td, textAlign: 'right'}}>
+                                            <div style={{display:'flex', gap:'8px', justifyContent:'flex-end'}}>
+                                                <button style={styles.iconBtn} title="Barcode Label" onClick={() => handleShowBarcode(p.sku)}><Barcode size={16} color="var(--accent-primary)" /></button>
+                                                <button style={styles.iconBtn} onClick={() => openEditProduct(p)}><Edit2 size={16} color="var(--text-secondary)" /></button>
+                                                <button style={styles.iconBtn} onClick={() => handleDeleteProduct(p.id)}><Trash2 size={16} color="var(--error)" /></button>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                    </div>
+                    {totalPages > 1 && (
+                        <div style={{display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '16px 20px', borderTop: '1px solid var(--glass-border)'}}>
+                            <button className="btn-secondary" style={{padding: '6px 12px', fontSize: '13px'}} disabled={page === 0} onClick={() => setPage(page - 1)}>Previous</button>
+                            <span style={{color: 'var(--text-secondary)', fontSize: '13px', fontWeight: '500'}}>Page {page + 1} of {totalPages}</span>
+                            <button className="btn-secondary" style={{padding: '6px 12px', fontSize: '13px'}} disabled={page >= totalPages - 1} onClick={() => setPage(page + 1)}>Next</button>
+                        </div>
+                    )}
+                </div>
+            )}
+
+            {/* TAB CONTENT: CATEGORIES */}
+            {activeTab === "CATEGORIES" && (
+                <div className="glass-panel" style={styles.mainCard}>
+                    <div style={styles.tableWrapper}>
+                        <table style={styles.table}>
+                            <thead>
+                                <tr>
+                                    <th style={styles.th}>Name</th>
+                                    <th style={styles.th}>Description</th>
+                                    <th style={styles.th}>Parent Category ID</th>
+                                    <th style={{...styles.th, textAlign: 'right'}}>Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {loading ? <tr><td colSpan="4" style={styles.emptyState}>Loading categories...</td></tr> :
+                                 categories.map(c => (
+                                    <tr key={c.id} style={styles.tr}>
+                                        <td style={{...styles.td, fontWeight: '600'}}>{c.name}</td>
+                                        <td style={styles.td}>{c.description || '-'}</td>
+                                        <td style={styles.td}><span style={styles.skuBadge}>{c.parentCategoryId || 'ROOT'}</span></td>
+                                        <td style={{...styles.td, textAlign: 'right'}}>
+                                            <div style={{display:'flex', gap:'8px', justifyContent:'flex-end'}}>
+                                                <button style={styles.iconBtn} onClick={() => openEditCategory(c)}><Edit2 size={16} color="var(--text-secondary)" /></button>
+                                                <button style={styles.iconBtn} onClick={() => handleDeleteCategory(c.id)}><Trash2 size={16} color="var(--error)" /></button>
+                                            </div>
+                                        </td>
                                     </tr>
                                 ))}
                             </tbody>
@@ -234,7 +365,20 @@ const Inventory = () => {
                                 title: "Create Category", submitLabel: "Create",
                                 fields: [
                                     { label: "Category Name", type: "text", value: categoryForm.name, onChange: (v) => setCategoryForm({...categoryForm, name: v}) },
-                                    { label: "Description", type: "text", value: categoryForm.description, onChange: (v) => setCategoryForm({...categoryForm, description: v}) }
+                                    { label: "Description", type: "text", value: categoryForm.description, onChange: (v) => setCategoryForm({...categoryForm, description: v}) },
+                                    { 
+                                        label: "Parent Category (Optional)", 
+                                        type: "custom", 
+                                        render: () => (
+                                            <select className="input-field" value={categoryForm.parentCategoryId || ""} onChange={(e) => setCategoryForm({...categoryForm, parentCategoryId: e.target.value})}>
+                                                <option value="">None (Root Category)</option>
+                                                {categories.map(c => (
+                                                    <option key={c.id} value={c.id}>{c.name}</option>
+                                                ))}
+                                            </select>
+                                        )
+                                    },
+                                    { label: "Preferred Zone ID (Optional)", type: "text", value: categoryForm.preferredZoneId, onChange: (v) => setCategoryForm({...categoryForm, preferredZoneId: v}) }
                                 ]
                             }}
                             onSubmit={handleCreateCategory}
@@ -264,12 +408,71 @@ const Inventory = () => {
                             </div>
                             <div><label style={styles.label}>Selling Price (₹)</label><input type="number" className="input-field" value={productForm.sellingPrice} onChange={e => setProductForm({...productForm, sellingPrice: e.target.value})} /></div>
                             <div><label style={styles.label}>Cost Price (₹)</label><input type="number" className="input-field" value={productForm.costPrice} onChange={e => setProductForm({...productForm, costPrice: e.target.value})} /></div>
+                            
+                            {/* Dimensions & Weight */}
                             <div><label style={styles.label}>Weight (KG)</label><input type="number" className="input-field" value={productForm.weight} onChange={e => setProductForm({...productForm, weight: e.target.value})} /></div>
+                            <div><label style={styles.label}>Dimensions (L×W×H cm)</label>
+                                <div style={{display:'flex', gap:'4px'}}>
+                                    <input type="number" className="input-field" placeholder="L" value={productForm.length} onChange={e => setProductForm({...productForm, length: e.target.value})} />
+                                    <input type="number" className="input-field" placeholder="W" value={productForm.width} onChange={e => setProductForm({...productForm, width: e.target.value})} />
+                                    <input type="number" className="input-field" placeholder="H" value={productForm.height} onChange={e => setProductForm({...productForm, height: e.target.value})} />
+                                </div>
+                            </div>
+                            
                             <div><label style={styles.label}>Barcode</label><input className="input-field" value={productForm.barcode} onChange={e => setProductForm({...productForm, barcode: e.target.value})} /></div>
+                            <div><label style={styles.label}>Description</label><input className="input-field" value={productForm.description} onChange={e => setProductForm({...productForm, description: e.target.value})} /></div>
+                            
+                            {/* Thresholds */}
+                            <div><label style={styles.label}>Global Min Threshold</label><input type="number" className="input-field" value={productForm.minThreshold} onChange={e => setProductForm({...productForm, minThreshold: e.target.value})} /></div>
+                            <div><label style={styles.label}>Global Max Threshold</label><input type="number" className="input-field" value={productForm.maxThreshold} onChange={e => setProductForm({...productForm, maxThreshold: e.target.value})} /></div>
+                            <div><label style={styles.label}>Pick-Face Min (Replenish)</label><input type="number" className="input-field" value={productForm.minReplenishThreshold} onChange={e => setProductForm({...productForm, minReplenishThreshold: e.target.value})} /></div>
+                            <div><label style={styles.label}>Pick-Face Max Capacity</label><input type="number" className="input-field" value={productForm.maxPickFaceCapacity} onChange={e => setProductForm({...productForm, maxPickFaceCapacity: e.target.value})} /></div>
+                            
+                            {/* Tracking Options */}
+                            <div style={{display: 'flex', alignItems: 'center', gap: '8px', gridColumn: 'span 2', marginTop: '8px'}}>
+                                <input type="checkbox" id="isSerialized" checked={productForm.isSerialized} onChange={e => setProductForm({...productForm, isSerialized: e.target.checked})} />
+                                <label htmlFor="isSerialized" style={{...styles.label, marginBottom: 0}}>Serialized Item (Track individual unit IDs)</label>
+                                
+                                <input type="checkbox" id="isBatchTracked" checked={productForm.isBatchTracked} onChange={e => setProductForm({...productForm, isBatchTracked: e.target.checked})} style={{marginLeft: '20px'}} />
+                                <label htmlFor="isBatchTracked" style={{...styles.label, marginBottom: 0}}>Batch Tracked (Track Lot/Expiry)</label>
+                            </div>
                         </div>
                         <div style={{display:'flex', gap:'10px', marginTop:'24px', justifyContent:'flex-end'}}>
-                            <button className="btn-secondary" onClick={() => setShowProductModal(false)}>Cancel</button>
-                            <button className="btn-primary" onClick={handleCreateProduct}>Create Product</button>
+                                                            <button className="btn-secondary" onClick={() => setShowProductModal(false)}>Cancel</button>
+                                                            <button className="btn-primary" onClick={handleCreateProduct}>Create Product</button>
+                                                        </div>
+                                                    </div>
+                                                </div>
+                                            )}
+
+            {/* Barcode Modal */}
+            {barcodeSku && (
+                <div style={styles.overlay}>
+                    <div className="glass-panel animate-fade-in" style={{ ...styles.modal, textAlign: 'center', padding: '32px' }}>
+                        <h3 style={{ marginBottom: '16px' }}>Barcode Label</h3>
+                        <p style={{ color: 'var(--text-secondary)', marginBottom: '24px', fontFamily: 'monospace' }}>SKU: {barcodeSku}</p>
+                        {barcodeLoading ? (
+                            <p style={{ color: 'var(--text-secondary)' }}>Generating label...</p>
+                        ) : barcodeUrl ? (
+                            <div style={{ background: '#fff', padding: '16px', borderRadius: '8px', display: 'inline-block', marginBottom: '24px' }}>
+                                <img src={barcodeUrl} alt={barcodeSku} style={{ maxWidth: '100%', height: 'auto', display: 'block' }} />
+                            </div>
+                        ) : (
+                            <p style={{ color: 'var(--error)' }}>Failed to load barcode label</p>
+                        )}
+                        <div style={{ display: 'flex', gap: '10px', justifyContent: 'center' }}>
+                            <button className="btn-secondary" style={{ flex: 1 }} onClick={() => {
+                                if (barcodeUrl) URL.revokeObjectURL(barcodeUrl);
+                                setBarcodeSku("");
+                                setBarcodeUrl(null);
+                            }}>Close</button>
+                            {barcodeUrl && (
+                                <button className="btn-primary" style={{ flex: 1 }} onClick={() => {
+                                    const win = window.open();
+                                    win.document.write(`<img src="${barcodeUrl}" style="max-width:100%;" onload="window.print();window.close()"/>`);
+                                    win.document.close();
+                                }}>Print</button>
+                            )}
                         </div>
                     </div>
                 </div>
@@ -312,7 +515,9 @@ const styles = {
 
     overlay: { position: "fixed", inset: 0, background: "rgba(15, 23, 42, 0.8)", backdropFilter: "blur(4px)", display: "flex", justifyContent: "center", alignItems: "center", zIndex: 2000 },
     modal: { padding: "32px", width: "100%", maxWidth: "400px" },
-    label: { fontSize: "13px", color: "var(--text-secondary)", marginBottom: "6px", display: "block" }
+    label: { fontSize: "13px", color: "var(--text-secondary)", marginBottom: "6px", display: "block" },
+    
+    iconBtn: { background: "none", border: "none", cursor: "pointer", padding: "4px", display: "flex", alignItems: "center", justifyContent: "center", borderRadius: "4px", transition: "background 0.2s" }
 };
 
 export default Inventory;
