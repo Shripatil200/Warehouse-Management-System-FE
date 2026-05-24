@@ -16,8 +16,7 @@ export const getMenuItemsByRole = (role) => {
     if (role === "SUPPLIER") {
         return [
             { label: "Catalog", path: "/dashboard/catalog" },
-            { label: "Product Master", path: "/dashboard/product-master" },
-            { label: "Reports", path: "/dashboard/reports" }
+            { label: "Product Master", path: "/dashboard/product-master" }
         ];
     }
     return [
