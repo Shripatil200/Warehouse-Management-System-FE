@@ -5,9 +5,11 @@ import { menuItems } from "../utils/menuConfig";
 export default function Header({ toggleSidebar, isMobile }) {
     const navigate = useNavigate();
     const location = useLocation();
+    const user = JSON.parse(localStorage.getItem("user") || "{}");
 
     const handleLogout = () => {
         localStorage.removeItem("token");
+        localStorage.removeItem("user");
         navigate("/login");
     };
 
@@ -35,6 +37,13 @@ export default function Header({ toggleSidebar, isMobile }) {
 
             {/* RIGHT SIDE */}
             <div style={styles.right}>
+                {!isMobile && user.email && (
+                    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '2px', marginRight: '8px' }}>
+                        <span style={{ fontSize: '13px', fontWeight: '600', color: 'var(--text-primary)' }}>{user.email}</span>
+                        <span style={{ fontSize: '11px', fontWeight: 'bold', color: 'var(--accent-primary)', background: 'rgba(59, 130, 246, 0.1)', padding: '2px 8px', borderRadius: '10px', textTransform: 'uppercase' }}>{user.role}</span>
+                    </div>
+                )}
+
                 <button style={styles.iconBtn}>
                     <Bell size={20} color="var(--text-secondary)" />
                     <span style={styles.badge}></span>

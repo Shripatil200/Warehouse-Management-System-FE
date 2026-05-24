@@ -1,13 +1,21 @@
 import { useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { Package, AlertTriangle, TrendingUp, Users, Activity } from "lucide-react";
 import Card from "../../components/ui/Card";
 import { getDashboardSummary } from "../../services/dashboardService";
 
 export default function Analysis() {
+    const navigate = useNavigate();
     const [data, setData] = useState(null);
     const [loading, setLoading] = useState(true);
 
     useEffect(() => {
+        const user = JSON.parse(localStorage.getItem("user") || "{}");
+        if (user.role === "SUPPLIER") {
+            navigate("/dashboard/catalog", { replace: true });
+            return;
+        }
+
         getDashboardSummary()
             .then((res) => {
                 setData(res);
@@ -17,7 +25,7 @@ export default function Analysis() {
                 console.error(err);
                 setLoading(false);
             });
-    }, []);
+    }, [navigate]);
 
     if (loading) {
         return (

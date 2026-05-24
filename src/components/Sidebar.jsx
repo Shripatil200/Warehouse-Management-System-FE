@@ -7,23 +7,44 @@ import {
     ShoppingCart,
     Truck,
     Menu,
-    Boxes
+    Boxes,
+    ClipboardList,
+    BarChart3,
+    FolderTree,
+    ShoppingBag
 } from "lucide-react";
 
-import { menuItems } from "../utils/menuConfig";
+import { menuItems, getMenuItemsByRole } from "../utils/menuConfig";
 
 export default function Sidebar({ collapsed, setCollapsed, isMobile }) {
     const navigate = useNavigate();
     const location = useLocation();
 
-    const menuWithIcons = [
-        { ...menuItems[0], icon: <LayoutDashboard size={20} /> },
-        { ...menuItems[1], icon: <Factory size={20} /> },
-        { ...menuItems[2], icon: <Users size={20} /> },
-        { ...menuItems[3], icon: <Package size={20} /> },
-        { ...menuItems[4], icon: <ShoppingCart size={20} /> },
-        { ...menuItems[5], icon: <Truck size={20} /> },
-    ];
+    const user = JSON.parse(localStorage.getItem("user") || "{}");
+    const role = user.role || "EMPLOYEE";
+    const items = getMenuItemsByRole(role);
+
+    const getIcon = (label) => {
+        switch (label) {
+            case "Analysis": return <LayoutDashboard size={20} />;
+            case "Warehouse": return <Factory size={20} />;
+            case "Users": return <Users size={20} />;
+            case "Inventory": return <Package size={20} />;
+            case "Orders": return <ShoppingCart size={20} />;
+            case "Purchase": return <Truck size={20} />;
+            case "Consignments": return <Boxes size={20} />;
+            case "Tasks": return <ClipboardList size={20} />;
+            case "Reports": return <BarChart3 size={20} />;
+            case "Product Master": return <FolderTree size={20} />;
+            case "Catalog": return <ShoppingBag size={20} />;
+            default: return <Package size={20} />;
+        }
+    };
+
+    const menuWithIcons = items.map(item => ({
+        ...item,
+        icon: getIcon(item.label)
+    }));
 
     return (
         <div
