@@ -1,16 +1,16 @@
 import { PrivateAPI } from "./api";
 
-// Create Product
+// Products
 export const createProduct = (data) => PrivateAPI.post("/products", data);
-
-// Get all products (paginated)
 export const getProducts = (params = {}) => PrivateAPI.get("/products", { params });
+export const updateProduct = (id, data) => PrivateAPI.put(`/products/${id}`, data);
+export const deleteProduct = (id) => PrivateAPI.delete(`/products/${id}`);
 
-// Create category
+// Categories
 export const createCategory = (data) => PrivateAPI.post("/categories", data);
-
-// Get all categories
 export const getCategories = (params = {}) => PrivateAPI.get("/categories", { params });
+export const updateCategory = (id, data) => PrivateAPI.put(`/categories/${id}`, data);
+export const deleteCategory = (id) => PrivateAPI.delete(`/categories/${id}`);
 
 /* =========================
    📊 INVENTORY REPORTS

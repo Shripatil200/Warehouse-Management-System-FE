@@ -134,7 +134,7 @@ export default function Warehouse() {
                     {
                         label: "Aisle Code",
                         type: "text",
-                        value: inputValue || "",
+                        value: typeof inputValue === 'string' ? inputValue : "",
                         onChange: (v) => setInputValue(v.toUpperCase()),
                     },
                 ],
@@ -255,6 +255,7 @@ export default function Warehouse() {
                     ))}
                     <SquareBox isAdd onClick={() => {
                         setAddContext("zone");
+                        setInputValue({ name: "", zoneType: "PICKING" });
                         setShowModal(true);
                     }} />
                 </Column>
@@ -276,6 +277,7 @@ export default function Warehouse() {
                     {selectedZone && (
                         <SquareBox isAdd onClick={() => {
                             setAddContext("aisle");
+                            setInputValue("");
                             setShowModal(true);
                         }} />
                     )}
