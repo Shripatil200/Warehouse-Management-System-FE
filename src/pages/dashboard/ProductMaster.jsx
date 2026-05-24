@@ -258,6 +258,7 @@ export default function ProductMaster() {
                                 <tr>
                                     <th style={styles.th}>Barcode</th>
                                     <th style={styles.th}>Name</th>
+                                    <th style={styles.th}>Category</th>
                                     <th style={styles.th}>UOM</th>
                                     <th style={styles.th}>Specs (Weight / Size)</th>
                                     {isSupplierOrAdmin && <th style={{ ...styles.th, textAlign: "right" }}>Actions</th>}
@@ -274,6 +275,19 @@ export default function ProductMaster() {
                                                 <span style={{ fontWeight: "600" }}>{def.name}</span>
                                                 <span style={{ fontSize: "12px", color: "var(--text-secondary)" }}>{def.description || "No description provided"}</span>
                                             </div>
+                                        </td>
+                                        <td style={styles.td}>
+                                            <span style={{
+                                                fontSize: "12px",
+                                                background: "rgba(59, 130, 246, 0.15)",
+                                                color: "var(--accent-primary)",
+                                                padding: "4px 8px",
+                                                borderRadius: "6px",
+                                                fontWeight: "500",
+                                                border: "1px solid rgba(59, 130, 246, 0.2)"
+                                            }}>
+                                                {def.categoryName || "Uncategorized"}
+                                            </span>
                                         </td>
                                         <td style={styles.td}>{def.uom}</td>
                                         <td style={styles.td}>
