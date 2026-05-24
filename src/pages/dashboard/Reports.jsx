@@ -267,7 +267,7 @@ export default function Reports() {
                     </div>
 
                     <div className="glass-panel" style={styles.mainCard}>
-                        <div style={styles.tableWrapper} style={{ padding: "20px" }}>
+                        <div style={{ ...styles.tableWrapper, padding: "20px" }}>
                             {revenueLoading ? (
                                 <div style={styles.emptyState}>Loading supplier revenues...</div>
                             ) : revenueData.length === 0 ? (

@@ -265,7 +265,7 @@ export default function Catalog() {
             {/* CATALOG OFFERS TAB */}
             {activeTab === "CATALOG" && (
                 <div className="glass-panel" style={styles.mainCard}>
-                    <div style={styles.tableWrapper} style={{ padding: "20px" }}>
+                    <div style={{ ...styles.tableWrapper, padding: "20px" }}>
                         {catalogLoading ? (
                             <div style={styles.emptyState}>Loading offerings catalogue...</div>
                         ) : catalogue.length === 0 ? (

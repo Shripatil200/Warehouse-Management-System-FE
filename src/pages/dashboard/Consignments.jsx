@@ -635,7 +635,7 @@ export default function Consignments() {
             {activeTab === "RENTALS" && (
                 <div style={{ display: "flex", flexDirection: "column", gap: "20px" }}>
                     <div className="glass-panel" style={styles.mainCard}>
-                        <div style={styles.tableWrapper} style={{ padding: "20px" }}>
+                        <div style={{ ...styles.tableWrapper, padding: "20px" }}>
                             {rentalsLoading ? (
                                 <div style={styles.emptyState}>Loading bin rentals...</div>
                             ) : rentals.length === 0 ? (
