@@ -150,7 +150,7 @@ const Orders = () => {
                                             <td style={styles.td}>
                                                 <div style={{display:'flex', alignItems:'center', gap:'6px'}}>
                                                     <Box size={14} color="var(--text-secondary)"/>
-                                                    <span>{o.lines?.length || 0} items</span>
+                                                    <span>{o.items?.length || 0} items</span>
                                                 </div>
                                             </td>
                                             <td style={{...styles.td, fontWeight:'600'}}>

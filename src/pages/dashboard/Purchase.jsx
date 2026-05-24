@@ -152,7 +152,7 @@ const Purchase = () => {
                                             <td style={styles.td}>
                                                 <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                                                     <ClipboardList size={14} color="var(--text-secondary)" />
-                                                    <span>{po.lines?.length || 0} unique SKUs</span>
+                                                    <span>{po.items?.length || 0} unique SKUs</span>
                                                 </div>
                                             </td>
                                             <td style={styles.td}>
