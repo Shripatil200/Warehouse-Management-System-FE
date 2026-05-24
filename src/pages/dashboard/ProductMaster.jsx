@@ -38,7 +38,9 @@ export default function ProductMaster() {
     const isSupplierOrAdmin = user.role === "SUPPLIER" || user.role === "ADMIN";
 
     useEffect(() => {
-        loadCategories();
+        if (user.role !== "SUPPLIER") {
+            loadCategories();
+        }
     }, []);
 
     useEffect(() => {
@@ -81,6 +83,7 @@ export default function ProductMaster() {
 
             const payload = {
                 ...form,
+                categoryId: form.categoryId || null,
                 weight: Number(form.weight),
                 length: Number(form.length),
                 width: Number(form.width),
@@ -138,80 +141,88 @@ export default function ProductMaster() {
         setSnackbar({ open: true, message, type });
     };
 
+    const fields = [
+        { label: "Product Name", type: "text", value: form.name, onChange: (v) => setForm({ ...form, name: v }) },
+        { label: "Description", type: "text", value: form.description, onChange: (v) => setForm({ ...form, description: v }) },
+        { label: "Barcode (Optional)", type: "text", value: form.barcode, onChange: (v) => setForm({ ...form, barcode: v }) }
+    ];
+
+    if (user.role !== "SUPPLIER") {
+        fields.push({
+            label: "Category",
+            type: "custom",
+            render: () => (
+                <select
+                    className="input-field"
+                    value={form.categoryId}
+                    onChange={(e) => setForm({ ...form, categoryId: e.target.value })}
+                    style={{ width: "100%", padding: "12px", background: "var(--bg-primary)" }}
+                >
+                    <option value="">Select Category</option>
+                    {categories.map((c) => (
+                        <option key={c.id} value={c.id}>{c.name}</option>
+                    ))}
+                </select>
+            )
+        });
+    }
+
+    fields.push(
+        {
+            label: "Unit of Measure (UOM)",
+            type: "custom",
+            render: () => (
+                <select
+                    className="input-field"
+                    value={form.uom}
+                    onChange={(e) => setForm({ ...form, uom: e.target.value })}
+                    style={{ width: "100%", padding: "12px", background: "var(--bg-primary)" }}
+                >
+                    <option value="PCS">PCS (Pieces)</option>
+                    <option value="BOX">BOX</option>
+                    <option value="KG">KG</option>
+                </select>
+            )
+        },
+        { label: "Weight (kg)", type: "number", value: form.weight, min: 0, step: 0.001, onChange: (v) => setForm({ ...form, weight: v }) },
+        {
+            label: "Dimensions (L × W × H cm)",
+            type: "custom",
+            render: () => (
+                <div style={{ display: "flex", gap: "8px" }}>
+                    <input
+                        type="number"
+                        placeholder="L"
+                        className="input-field"
+                        value={form.length}
+                        onChange={(e) => setForm({ ...form, length: e.target.value })}
+                        min="0"
+                    />
+                    <input
+                        type="number"
+                        placeholder="W"
+                        className="input-field"
+                        value={form.width}
+                        onChange={(e) => setForm({ ...form, width: e.target.value })}
+                        min="0"
+                    />
+                    <input
+                        type="number"
+                        placeholder="H"
+                        className="input-field"
+                        value={form.height}
+                        onChange={(e) => setForm({ ...form, height: e.target.value })}
+                        min="0"
+                    />
+                </div>
+            )
+        }
+    );
+
     const formConfig = {
         title: editingDef ? "Edit Product Definition" : "New Product Definition",
         submitLabel: editingDef ? "Update" : "Create",
-        fields: [
-            { label: "Product Name", type: "text", value: form.name, onChange: (v) => setForm({ ...form, name: v }) },
-            { label: "Description", type: "text", value: form.description, onChange: (v) => setForm({ ...form, description: v }) },
-            { label: "Barcode (Optional)", type: "text", value: form.barcode, onChange: (v) => setForm({ ...form, barcode: v }) },
-            {
-                label: "Category",
-                type: "custom",
-                render: () => (
-                    <select
-                        className="input-field"
-                        value={form.categoryId}
-                        onChange={(e) => setForm({ ...form, categoryId: e.target.value })}
-                        style={{ width: "100%", padding: "12px", background: "var(--bg-primary)" }}
-                    >
-                        <option value="">Select Category</option>
-                        {categories.map((c) => (
-                            <option key={c.id} value={c.id}>{c.name}</option>
-                        ))}
-                    </select>
-                )
-            },
-            {
-                label: "Unit of Measure (UOM)",
-                type: "custom",
-                render: () => (
-                    <select
-                        className="input-field"
-                        value={form.uom}
-                        onChange={(e) => setForm({ ...form, uom: e.target.value })}
-                        style={{ width: "100%", padding: "12px", background: "var(--bg-primary)" }}
-                    >
-                        <option value="PCS">PCS (Pieces)</option>
-                        <option value="BOX">BOX</option>
-                        <option value="KG">KG</option>
-                    </select>
-                )
-            },
-            { label: "Weight (kg)", type: "number", value: form.weight, min: 0, step: 0.001, onChange: (v) => setForm({ ...form, weight: v }) },
-            {
-                label: "Dimensions (L × W × H cm)",
-                type: "custom",
-                render: () => (
-                    <div style={{ display: "flex", gap: "8px" }}>
-                        <input
-                            type="number"
-                            placeholder="L"
-                            className="input-field"
-                            value={form.length}
-                            onChange={(e) => setForm({ ...form, length: e.target.value })}
-                            min="0"
-                        />
-                        <input
-                            type="number"
-                            placeholder="W"
-                            className="input-field"
-                            value={form.width}
-                            onChange={(e) => setForm({ ...form, width: e.target.value })}
-                            min="0"
-                        />
-                        <input
-                            type="number"
-                            placeholder="H"
-                            className="input-field"
-                            value={form.height}
-                            onChange={(e) => setForm({ ...form, height: e.target.value })}
-                            min="0"
-                        />
-                    </div>
-                )
-            }
-        ]
+        fields
     };
 
     return (
