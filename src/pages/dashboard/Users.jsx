@@ -282,12 +282,33 @@ export default function Users() {
                                                 </div>
                                             </td>
                                             <td style={styles.td}>
-                                                <div style={{display:'flex', gap:'8px', alignItems:'center'}}>
-                                                    <span style={{...styles.statusBadge, ...getStatusStyle(u.status)}}>
-                                                        {getStatusIcon(u.status)} {u.status}
-                                                    </span>
-                                                    {/* Quick status change dropdown could go here, omitting for layout simplicity since it uses CustomDropdown, keeping it clean */}
-                                                </div>
+                                                 <div style={{display:'flex', gap:'8px', alignItems:'center'}}>
+                                                     <span style={{...styles.statusBadge, ...getStatusStyle(u.status)}}>
+                                                         {getStatusIcon(u.status)} {u.status}
+                                                     </span>
+                                                     <select
+                                                         className="input-field"
+                                                         value={u.status}
+                                                         onChange={(e) => handleStatusChange(u.id, e.target.value)}
+                                                         style={{
+                                                             padding: "4px 8px",
+                                                             fontSize: "12px",
+                                                             height: "auto",
+                                                             width: "115px",
+                                                             background: "rgba(255, 255, 255, 0.05)",
+                                                             border: "1px solid rgba(255, 255, 255, 0.1)",
+                                                             borderRadius: "6px",
+                                                             color: "var(--text-primary)",
+                                                             cursor: "pointer",
+                                                         }}
+                                                     >
+                                                         <option value="ACTIVE" style={{ background: "var(--bg-primary)", color: "var(--text-primary)" }}>ACTIVE</option>
+                                                         <option value="INACTIVE" style={{ background: "var(--bg-primary)", color: "var(--text-secondary)" }}>INACTIVE</option>
+                                                         <option value="SUSPENDED" style={{ background: "var(--bg-primary)", color: "#ef4444" }}>SUSPENDED</option>
+                                                         <option value="PENDING" style={{ background: "var(--bg-primary)", color: "#f59e0b" }}>PENDING</option>
+                                                         <option value="DELETED" style={{ background: "var(--bg-primary)", color: "var(--text-secondary)" }}>DELETED</option>
+                                                     </select>
+                                                 </div>
                                             </td>
                                             <td style={styles.td}>
                                                 <button className="btn-secondary" style={styles.editBtn} onClick={() => handleEdit(u)}>
