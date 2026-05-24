@@ -24,7 +24,7 @@ const Orders = () => {
         setLoading(true);
         try {
             const res = await getOrders(statusFilter || undefined);
-            setOrders(res.data || []);
+            setOrders(res.data.content || res.data || []);
         } catch (err) {
             console.error("Failed to load orders", err);
         } finally {
@@ -70,7 +70,7 @@ const Orders = () => {
         }
     };
 
-    const filteredOrders = orders.filter((o) =>
+    const filteredOrders = (Array.isArray(orders) ? orders : []).filter((o) =>
         o.id.toLowerCase().includes(search.toLowerCase()) || 
         (o.orderNumber && o.orderNumber.toLowerCase().includes(search.toLowerCase()))
     );
