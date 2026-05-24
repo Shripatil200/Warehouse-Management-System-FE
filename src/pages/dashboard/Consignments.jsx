@@ -949,8 +949,6 @@ export default function Consignments() {
                                     className="input-field"
                                     placeholder="Notes on this settlement period..."
                                     value={settlementForm.managerNotes}
-                                    onChange={(e) => setForm({ ...form, managerNotes: e.target.value })}
-                                    value={settlementForm.managerNotes}
                                     onChange={(e) => setSettlementForm({ ...settlementForm, managerNotes: e.target.value })}
                                 />
                             </div>
