@@ -22,6 +22,7 @@ import Tasks from "./pages/dashboard/Tasks";
 import Reports from "./pages/dashboard/Reports";
 import ProductMaster from "./pages/dashboard/ProductMaster";
 import Catalog from "./pages/dashboard/Catalog";
+import OperatorConsole from "./pages/dashboard/OperatorConsole";
 
 function App() {
   return (
@@ -60,6 +61,7 @@ function App() {
           <Route path="reports" element={<Reports />} />
           <Route path="product-master" element={<ProductMaster />} />
           <Route path="catalog" element={<Catalog />} />
+          <Route path="operator-console" element={<OperatorConsole />} />
         </Route>
 
       </Routes>

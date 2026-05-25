@@ -15,6 +15,10 @@ export default function Analysis() {
             navigate("/dashboard/catalog", { replace: true });
             return;
         }
+        if (user.role === "OPERATOR") {
+            navigate("/dashboard/operator-console", { replace: true });
+            return;
+        }
 
         getDashboardSummary()
             .then((res) => {
