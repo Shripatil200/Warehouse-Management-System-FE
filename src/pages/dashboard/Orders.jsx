@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
-import { ShoppingCart, Search, Filter, Box, Plus, Trash2 } from "lucide-react";
-import { getOrders, createOrder } from "../../services/orderService";
+import { ShoppingCart, Search, Filter, Box, Plus, Trash2, Truck, Play, Ban } from "lucide-react";
+import { getOrders, createOrder, updateOrderStatus } from "../../services/orderService";
 
 const Orders = () => {
     const [orders, setOrders] = useState([]);
@@ -35,7 +35,7 @@ const Orders = () => {
     const handleCreateOrder = async () => {
         try {
             if (!orderForm.orderNumber) return alert("Order number is required");
-            if (orderForm.items.some(i => !i.sku || i.quantity < 1)) return alert("Invalid items");
+            if (orderForm.items.some(i => !i.sku || !i.quantity || i.quantity < 1)) return alert("Invalid items");
             
             await createOrder({
                 orderNumber: orderForm.orderNumber,
@@ -50,6 +50,15 @@ const Orders = () => {
         }
     };
 
+    const handleUpdateStatus = async (orderId, newStatus) => {
+        try {
+            await updateOrderStatus(orderId, newStatus);
+            loadData();
+        } catch (err) {
+            alert(err.response?.data?.message || `Failed to update status to ${newStatus}`);
+        }
+    };
+
     const addItem = () => setOrderForm({ ...orderForm, items: [...orderForm.items, { sku: "", quantity: 1 }] });
     const removeItem = (idx) => setOrderForm({ ...orderForm, items: orderForm.items.filter((_, i) => i !== idx) });
     const updateItem = (idx, field, val) => {
@@ -61,6 +70,7 @@ const Orders = () => {
     const getStatusStyle = (status) => {
         switch (status) {
             case "PENDING": return { background: "rgba(245, 158, 11, 0.1)", color: "#f59e0b" };
+            case "PICKING": return { background: "rgba(59, 130, 246, 0.1)", color: "#3b82f6" };
             case "PROCESSING": return { background: "rgba(59, 130, 246, 0.1)", color: "#3b82f6" };
             case "PACKED": return { background: "rgba(139, 92, 246, 0.1)", color: "#c084fc" };
             case "SHIPPED": return { background: "rgba(16, 185, 129, 0.1)", color: "#10b981" };
@@ -110,6 +120,7 @@ const Orders = () => {
                         >
                             <option value="">All Statuses</option>
                             <option value="PENDING">PENDING</option>
+                            <option value="PICKING">PICKING</option>
                             <option value="PROCESSING">PROCESSING</option>
                             <option value="PACKED">PACKED</option>
                             <option value="SHIPPED">SHIPPED</option>
@@ -131,12 +142,13 @@ const Orders = () => {
                                     <th style={styles.th}>Items</th>
                                     <th style={styles.th}>Total (₹)</th>
                                     <th style={styles.th}>Status</th>
+                                    <th style={styles.th}>Actions</th>
                                 </tr>
                             </thead>
                             <tbody>
                                 {filteredOrders.length === 0 ? (
                                     <tr>
-                                        <td colSpan="5" style={styles.emptyState}>No outbound orders found.</td>
+                                        <td colSpan="6" style={styles.emptyState}>No outbound orders found.</td>
                                     </tr>
                                 ) : (
                                     filteredOrders.map((o) => (
@@ -160,6 +172,45 @@ const Orders = () => {
                                                 <span style={{...styles.statusBadge, ...getStatusStyle(o.status)}}>
                                                     {o.status}
                                                 </span>
+                                            </td>
+                                            <td style={styles.td}>
+                                                <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+                                                    {o.status === "PENDING" && (
+                                                        <button 
+                                                            className="btn-primary" 
+                                                            style={styles.actionBtnSuccess}
+                                                            onClick={() => handleUpdateStatus(o.id, "PICKING")}
+                                                            title="Release order to operators for picking"
+                                                        >
+                                                            <Play size={12} /> Release
+                                                        </button>
+                                                    )}
+                                                    {o.status === "PACKED" && (
+                                                        <button 
+                                                            className="btn-primary" 
+                                                            style={styles.actionBtnPrimary}
+                                                            onClick={() => handleUpdateStatus(o.id, "SHIPPED")}
+                                                            title="Mark order as shipped"
+                                                        >
+                                                            <Truck size={12} /> Ship
+                                                        </button>
+                                                    )}
+                                                    {(o.status === "PENDING" || o.status === "PICKING" || o.status === "PACKED") && (
+                                                        <button 
+                                                            className="btn-secondary" 
+                                                            style={styles.actionBtnDanger}
+                                                            onClick={() => handleUpdateStatus(o.id, "CANCELLED")}
+                                                            title="Cancel order and release reserved stock"
+                                                        >
+                                                            <Ban size={12} /> Cancel
+                                                        </button>
+                                                    )}
+                                                    {!(o.status === "PENDING" || o.status === "PICKING" || o.status === "PACKED") && (
+                                                        <span style={{ fontSize: "12px", color: "var(--text-secondary)", fontStyle: "italic" }}>
+                                                            None
+                                                        </span>
+                                                    )}
+                                                </div>
                                             </td>
                                         </tr>
                                     ))
@@ -185,7 +236,7 @@ const Orders = () => {
                                 {orderForm.items.map((item, idx) => (
                                     <div key={idx} style={{display:'flex', gap:'10px', marginBottom:'10px'}}>
                                         <input className="input-field" placeholder="Product SKU" style={{flex: 2}} value={item.sku} onChange={e => updateItem(idx, 'sku', e.target.value)} />
-                                        <input type="number" className="input-field" placeholder="Qty" min="1" style={{flex: 1}} value={item.quantity} onChange={e => updateItem(idx, 'quantity', parseInt(e.target.value))} />
+                                        <input type="number" className="input-field" placeholder="Qty" min="1" style={{flex: 1}} value={item.quantity} onChange={e => updateItem(idx, 'quantity', e.target.value === "" ? "" : parseInt(e.target.value))} />
                                         <button className="btn-secondary" style={{padding:'10px'}} onClick={() => removeItem(idx)}><Trash2 size={16} color="#ef4444" /></button>
                                     </div>
                                 ))}
@@ -229,6 +280,9 @@ const styles = {
     
     idBadge: { background: "rgba(255,255,255,0.05)", padding: "4px 8px", borderRadius: "6px", fontFamily: "monospace", fontSize: "13px", border: "1px solid var(--glass-border)" },
     statusBadge: { padding: "4px 10px", borderRadius: "12px", fontSize: "12px", fontWeight: "600", display: "inline-flex" },
+    actionBtnSuccess: { display: "flex", alignItems: "center", gap: "4px", padding: "6px 12px", fontSize: "12px", background: "rgba(16, 185, 129, 0.15)", border: "1px solid rgba(16, 185, 129, 0.3)", color: "#34d399", borderRadius: "8px", cursor: "pointer", fontWeight: "700" },
+    actionBtnPrimary: { display: "flex", alignItems: "center", gap: "4px", padding: "6px 12px", fontSize: "12px", background: "rgba(59, 130, 246, 0.15)", border: "1px solid rgba(59, 130, 246, 0.3)", color: "#60a5fa", borderRadius: "8px", cursor: "pointer", fontWeight: "700" },
+    actionBtnDanger: { display: "flex", alignItems: "center", gap: "4px", padding: "6px 12px", fontSize: "12px", background: "rgba(239, 68, 68, 0.12)", border: "1px solid rgba(239, 68, 68, 0.25)", color: "#f87171", borderRadius: "8px", cursor: "pointer", fontWeight: "700" },
     
     emptyState: { padding: "40px", textAlign: "center", color: "var(--text-secondary)", fontStyle: "italic" },
 

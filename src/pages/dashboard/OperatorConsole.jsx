@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from "react";
+import { Html5Qrcode } from "html5-qrcode";
 import { 
     Play, CheckCircle, AlertTriangle, AlertCircle, RefreshCw, 
     Send, Smartphone, Activity, Key, LogOut, Check, ArrowRight, Layers, Bell, Package, HelpCircle,
@@ -45,9 +46,12 @@ export default function OperatorConsole() {
     const [barcodeSku, setBarcodeSku] = useState("");
     const [barcodeUrl, setBarcodeUrl] = useState("");
     const [barcodeLoading, setBarcodeLoading] = useState(false);
+    const [barcodeSourceType, setBarcodeSourceType] = useState("MANUAL"); // 'MANUAL' or 'CHECKLIST'
+    const [barcodeProduct, setBarcodeProduct] = useState(null); // stores current item details
     
     // Camera streaming state
     const videoRef = useRef(null);
+    const html5QrcodeRef = useRef(null);
     const [cameraActive, setCameraActive] = useState(false);
 
     const [snackbar, setSnackbar] = useState({ open: false, message: "", type: "success" });
@@ -217,7 +221,7 @@ export default function OperatorConsole() {
     const addNotification = (title, message, type = "info") => {
         setNotifications(prev => [
             {
-                id: Date.now(),
+                id: `${Date.now()}-${Math.random()}`,
                 title,
                 message,
                 type,
@@ -355,29 +359,76 @@ export default function OperatorConsole() {
         }
     };
 
-    // Camera setup
+    // Handle real-time camera decoded barcodes
+    const handleBarcodeScanned = (decodedText) => {
+        const cleanText = decodedText.trim();
+        if (!cleanText) return;
+
+        // If we are waiting for a bin scan
+        if (!pickForm.scannedBinCode) {
+            setPickForm(prev => ({ ...prev, scannedBinCode: cleanText }));
+            addNotification("Scanned Bin Label", `Bin code captured: ${cleanText}`, "info");
+            playSound("success");
+            showSnackbar(`Bin scanned: ${cleanText}`, "success");
+        } 
+        // If the bin code is already scanned, but product SKU is not
+        else if (!pickForm.scannedProductSku) {
+            setPickForm(prev => ({ ...prev, scannedProductSku: cleanText }));
+            addNotification("Scanned Product SKU", `SKU captured: ${cleanText}`, "info");
+            playSound("success");
+            showSnackbar(`Product scanned: ${cleanText}`, "success");
+        }
+    };
+
+    // Camera setup using html5-qrcode
     const startCamera = async () => {
         try {
-            if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
-                const stream = await navigator.mediaDevices.getUserMedia({
-                    video: { facingMode: "environment" }
-                });
-                if (videoRef.current) {
-                    videoRef.current.srcObject = stream;
-                    setCameraActive(true);
-                }
+            // Ensure reader element is present in DOM before initializing
+            const element = document.getElementById("reader");
+            if (!element) {
+                console.warn("Reader element not mounted yet");
+                return;
             }
+
+            if (!html5QrcodeRef.current) {
+                html5QrcodeRef.current = new Html5Qrcode("reader");
+            }
+            
+            const config = { 
+                fps: 10, 
+                qrbox: (width, height) => {
+                    const size = Math.min(width, height) * 0.65;
+                    return { width: size, height: size };
+                }
+            };
+
+            await html5QrcodeRef.current.start(
+                { facingMode: "environment" },
+                config,
+                (decodedText) => {
+                    handleBarcodeScanned(decodedText);
+                },
+                (errorMessage) => {
+                    // Ignore scanner frame errors (standard html5-qrcode behavior)
+                }
+            );
+            setCameraActive(true);
         } catch (err) {
             console.warn("Camera media access blocked or unavailable: using mock scanner viewport.", err);
             setCameraActive(false);
         }
     };
 
-    const stopCamera = () => {
-        if (videoRef.current && videoRef.current.srcObject) {
-            const tracks = videoRef.current.srcObject.getTracks();
-            tracks.forEach(track => track.stop());
-            videoRef.current.srcObject = null;
+    const stopCamera = async () => {
+        if (html5QrcodeRef.current) {
+            if (html5QrcodeRef.current.isScanning) {
+                try {
+                    await html5QrcodeRef.current.stop();
+                } catch (err) {
+                    console.error("Failed to stop scanner cleanly:", err);
+                }
+            }
+            html5QrcodeRef.current = null;
         }
         setCameraActive(false);
     };
@@ -580,6 +631,8 @@ export default function OperatorConsole() {
                                                                 style={{ padding: "4px 8px", fontSize: "11px", display: "flex", alignItems: "center", gap: "4px", cursor: "pointer" }}
                                                                 onClick={() => {
                                                                     setBarcodeSku(item.sku);
+                                                                    setBarcodeProduct(item);
+                                                                    setBarcodeSourceType("CHECKLIST");
                                                                     setActiveTab("BARCODES");
                                                                     handleGenerateBarcode(item.sku);
                                                                 }}
@@ -674,7 +727,7 @@ export default function OperatorConsole() {
                                     
                                     {/* Simulated Camera Viewfinder */}
                                     <div style={styles.scannerViewport}>
-                                        <video ref={videoRef} style={styles.cameraVideo} playsInline muted></video>
+                                        <div id="reader" style={styles.cameraVideo}></div>
                                         <div style={styles.scanTargetOverlay}>
                                             <div style={styles.scanTargetBox}>
                                                 <div style={styles.laserLine}></div>
@@ -777,22 +830,53 @@ export default function OperatorConsole() {
                                             </button>
                                         </div>
                                     </form>
-                                </div>
+                                 </div>
                             ) : currentTask && currentTask.type === "PUTAWAY" && currentTask.status === "IN_PROGRESS" ? (
-                                <div style={styles.standbyView}>
-                                    <Barcode size={48} color="var(--accent-primary)" />
-                                    <h3 style={{ fontSize: "18px", fontWeight: "700", marginTop: "16px" }}>Putaway Labeling & Relocation</h3>
-                                    <p style={{ fontSize: "14px", color: "var(--text-secondary)", maxWidth: "320px", margin: "8px auto 0 auto", lineHeight: "1.6", textAlign: "left" }}>
-                                        1. Navigate to the **Barcode Hub** tab.<br/>
-                                        2. Enter the SKU code for each product from the checklist, generate and print their barcodes.<br/>
-                                        3. Stick the barcode labels on the products at the Receiving Dock.<br/>
-                                        4. Relocate the labeled stock from the **Receiving** zone to the **Bulk/Picking** zones.<br/>
-                                        5. Go back to the **Task** tab and click **Complete Task** to register the stock receipt.
-                                    </p>
-                                    <button className="btn-secondary" style={{ marginTop: "24px" }} onClick={() => setActiveTab("BARCODES")}>
-                                        Open Barcode Hub
-                                    </button>
-                                </div>
+                                <div style={{ display: "flex", flexDirection: "column", gap: "16px", marginTop: "12px" }}>
+                                    
+                                    {/* 📦 Checklist of Purchase Order items */}
+                                    {orderDetails && (
+                                        <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
+                                            <span style={{ fontSize: "11px", fontWeight: "700", color: "#94a3b8", textTransform: "uppercase", letterSpacing: "0.5px" }}>Purchase Order Items:</span>
+                                            <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
+                                                {orderDetails.items?.map((item) => (
+                                                    <div 
+                                                        key={item.sku} 
+                                                        style={{ 
+                                                            padding: "10px 12px",
+                                                            borderRadius: "10px",
+                                                            border: "1px solid var(--glass-border)",
+                                                            background: "rgba(255, 255, 255, 0.02)",
+                                                            display: "flex",
+                                                            justifyContent: "space-between",
+                                                            alignItems: "center"
+                                                        }}
+                                                    >
+                                                        <div style={{ flex: 1, paddingRight: "8px" }}>
+                                                            <span style={{ fontWeight: "700", fontSize: "13px", display: "block" }}>{item.productName}</span>
+                                                            <span style={{ fontSize: "11px", color: "var(--text-secondary)" }}>SKU: {item.sku} (Qty: {item.quantity})</span>
+                                                        </div>
+                                                        <button 
+                                                            type="button"
+                                                            className="btn-primary" 
+                                                            style={{ padding: "6px 12px", fontSize: "11px", display: "flex", alignItems: "center", gap: "4px", cursor: "pointer", height: "auto" }}
+                                                            onClick={() => {
+                                                                setBarcodeSku(item.sku);
+                                                                setBarcodeProduct(item);
+                                                                setBarcodeSourceType("CHECKLIST");
+                                                                setActiveTab("BARCODES");
+                                                                handleGenerateBarcode(item.sku);
+                                                            }}
+                                                        >
+                                                            <Printer size={12} /> Print
+                                                        </button>
+                                                    </div>
+                                                ))}
+                                            </div>
+                                        </div>
+                                    )}
+
+                                 </div>
                             ) : (
                                 <div style={styles.standbyView}>
                                     <AlertTriangle size={48} color="var(--warning)" />
@@ -816,30 +900,53 @@ export default function OperatorConsole() {
                     <div style={styles.tabContent} className="animate-fade-in">
                         <div style={styles.mobileCard} className="glass-panel">
                             <h4 style={styles.panelTitle}>
-                                <Barcode size={16} color="var(--accent-primary)" /> Barcode Generator Hub
+                                <Barcode size={16} color="var(--accent-primary)" /> {barcodeSourceType === "CHECKLIST" ? "Procurement Barcode Label" : "Barcode Generator Hub"}
                             </h4>
 
                             <div style={{ display: "flex", flexDirection: "column", gap: "16px", marginTop: "16px" }}>
-                                <div style={styles.formGroup}>
-                                    <label style={styles.formLabel}>Product SKU Code</label>
-                                    <div style={{ display: "flex", gap: "8px" }}>
-                                        <input 
-                                            type="text" 
-                                            className="input-field"
-                                            placeholder="Enter SKU (e.g. APP-IP17-256-BLK)"
-                                            value={barcodeSku}
-                                            onChange={(e) => setBarcodeSku(e.target.value)}
-                                        />
-                                        <button 
-                                            className="btn-primary" 
-                                            style={{ height: "42px", display: "flex", alignItems: "center", padding: "0 16px" }}
-                                            onClick={() => handleGenerateBarcode()}
-                                            disabled={barcodeLoading}
-                                        >
-                                            Generate
-                                        </button>
+                                {barcodeSourceType === "CHECKLIST" ? (
+                                    /* Product Details Card */
+                                    <div style={styles.checklistProductCard}>
+                                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start" }}>
+                                            <div>
+                                                <span style={styles.checklistProductTitle}>
+                                                    {barcodeProduct?.productName || "Product Label"}
+                                                </span>
+                                                <span style={styles.checklistProductSku}>
+                                                    SKU: {barcodeProduct?.sku}
+                                                </span>
+                                            </div>
+                                            <span style={styles.checklistProductQty}>
+                                                Qty: {barcodeProduct?.quantity || 0}
+                                            </span>
+                                        </div>
+                                        <div style={{ marginTop: "10px", fontSize: "11px", color: "#94a3b8" }}>
+                                            Ready for inbound putaway labeling. Verify quantity before printing.
+                                        </div>
                                     </div>
-                                </div>
+                                ) : (
+                                    /* Manual Input Form */
+                                    <div style={styles.formGroup}>
+                                        <label style={styles.formLabel}>Product SKU Code</label>
+                                        <div style={{ display: "flex", gap: "8px" }}>
+                                            <input 
+                                                type="text" 
+                                                className="input-field"
+                                                placeholder="Enter SKU (e.g. APP-IP17-256-BLK)"
+                                                value={barcodeSku}
+                                                onChange={(e) => setBarcodeSku(e.target.value)}
+                                            />
+                                            <button 
+                                                className="btn-primary" 
+                                                style={{ height: "42px", display: "flex", alignItems: "center", padding: "0 16px" }}
+                                                onClick={() => handleGenerateBarcode()}
+                                                disabled={barcodeLoading}
+                                            >
+                                                Generate
+                                            </button>
+                                        </div>
+                                    </div>
+                                )}
 
                                 {barcodeLoading ? (
                                     <div style={styles.barcodeWrapper}>
@@ -854,8 +961,8 @@ export default function OperatorConsole() {
                                             <button className="btn-secondary" style={styles.actionBtnIcon} onClick={handlePrintBarcode}>
                                                 <Printer size={16} /> Print Label
                                             </button>
-                                            <a href={barcodeUrl} download={`barcode_${barcodeSku}.png`} style={{ textDecoration: "none" }}>
-                                                <button className="btn-primary" style={styles.actionBtnIcon}>
+                                            <a href={barcodeUrl} download={`barcode_${barcodeSku}.png`} style={{ textDecoration: "none", flex: 1 }}>
+                                                <button className="btn-primary" style={{ ...styles.actionBtnIcon, width: "100%" }}>
                                                     <Download size={16} /> Save Image
                                                 </button>
                                             </a>
@@ -863,7 +970,21 @@ export default function OperatorConsole() {
                                     </div>
                                 ) : null}
 
-
+                                {barcodeSourceType === "CHECKLIST" && (
+                                    <button 
+                                        type="button" 
+                                        className="btn-secondary" 
+                                        style={{ marginTop: "10px", width: "100%" }}
+                                        onClick={() => {
+                                            setBarcodeSourceType("MANUAL");
+                                            setBarcodeProduct(null);
+                                            setBarcodeSku("");
+                                            setBarcodeUrl("");
+                                        }}
+                                    >
+                                        Back to Manual Generator
+                                    </button>
+                                )}
                             </div>
                         </div>
                     </div>
@@ -893,7 +1014,11 @@ export default function OperatorConsole() {
 
                 <button 
                     style={{ ...styles.navTab, color: activeTab === "BARCODES" ? "var(--accent-primary)" : "var(--text-secondary)" }}
-                    onClick={() => setActiveTab("BARCODES")}
+                    onClick={() => {
+                        setBarcodeSourceType("MANUAL");
+                        setBarcodeProduct(null);
+                        setActiveTab("BARCODES");
+                    }}
                 >
                     <Barcode size={22} />
                     <span style={styles.tabText}>Barcodes</span>
@@ -1354,6 +1479,40 @@ const styles = {
         border: "1px solid rgba(255,255,255,0.05)",
         cursor: "pointer",
         transition: "all 0.15s"
+    },
+
+    checklistProductCard: {
+        padding: "16px",
+        borderRadius: "14px",
+        background: "rgba(59, 130, 246, 0.08)",
+        border: "1px solid rgba(59, 130, 246, 0.2)",
+        display: "flex",
+        flexDirection: "column",
+        gap: "6px"
+    },
+
+    checklistProductTitle: {
+        fontSize: "15px",
+        fontWeight: "800",
+        color: "#fff",
+        display: "block"
+    },
+
+    checklistProductSku: {
+        fontSize: "12px",
+        color: "#94a3b8",
+        display: "block",
+        marginTop: "2px"
+    },
+
+    checklistProductQty: {
+        fontSize: "14px",
+        fontWeight: "900",
+        color: "var(--accent-primary)",
+        background: "rgba(59, 130, 246, 0.15)",
+        padding: "4px 10px",
+        borderRadius: "8px",
+        border: "1px solid rgba(59, 130, 246, 0.25)"
     },
 
     bottomNav: {

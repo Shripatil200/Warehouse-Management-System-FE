@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { createPortal } from "react-dom";
 
 export default function Snackbar({
     open,
@@ -20,7 +21,7 @@ export default function Snackbar({
 
     if (!open) return null;
 
-    return (
+    return createPortal(
         <div style={{
             position: "fixed",
             top: "20px",
@@ -31,11 +32,12 @@ export default function Snackbar({
             padding: "12px 20px",
             borderRadius: "6px",
             boxShadow: "0 5px 15px rgba(0,0,0,0.2)",
-            zIndex: 1000,
+            zIndex: 99999,
             minWidth: "250px",
             textAlign: "center",
         }}>
             {message}
-        </div>
+        </div>,
+        document.body
     );
 }
