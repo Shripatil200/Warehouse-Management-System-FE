@@ -5,7 +5,6 @@ import ForgotPassword from "./pages/ForgotPassword";
 import CreateWarehouse from "./pages/CreateWarehouse";
 import Welcome from "./pages/Welcome";
 import ResetPassword from "./pages/ResetPassword";
-import SupplierRegister from "./pages/SupplierRegister";
 
 import PrivateRoute from "./routes/PrivateRoute";
 import DashboardLayout from "./layouts/DashboardLayout";
@@ -20,8 +19,6 @@ import Purchase from "./pages/dashboard/Purchase";
 import Consignments from "./pages/dashboard/Consignments";
 import Tasks from "./pages/dashboard/Tasks";
 import Reports from "./pages/dashboard/Reports";
-import ProductMaster from "./pages/dashboard/ProductMaster";
-import Catalog from "./pages/dashboard/Catalog";
 import OperatorConsole from "./pages/dashboard/OperatorConsole";
 
 function App() {
@@ -35,7 +32,6 @@ function App() {
         <Route path="/login" element={<Login />} />
         <Route path="/forgot-password" element={<ForgotPassword />} />
         <Route path="/reset-password" element={<ResetPassword />} />
-        <Route path="/supplier-register" element={<SupplierRegister />} />
 
         {/* 🔐 PROTECTED DASHBOARD */}
         <Route
@@ -59,8 +55,6 @@ function App() {
           <Route path="consignments" element={<Consignments />} />
           <Route path="tasks" element={<Tasks />} />
           <Route path="reports" element={<Reports />} />
-          <Route path="product-master" element={<ProductMaster />} />
-          <Route path="catalog" element={<Catalog />} />
           <Route path="operator-console" element={<OperatorConsole />} />
         </Route>
 

@@ -14,6 +14,7 @@ import {
     updateCategory,
     deleteCategory
 } from "../../services/inventoryService";
+import { getWarehouseLayout } from "../../services/warehouseService";
 
 import Card from "../../components/ui/Card";
 import DynamicForm from "../../components/DynamicForm";
@@ -25,6 +26,7 @@ const Inventory = () => {
     const [summary, setSummary] = useState([]);
     const [logs, setLogs] = useState([]);
     const [categories, setCategories] = useState([]);
+    const [zones, setZones] = useState([]);
     const [loading, setLoading] = useState(false);
     
     const [page, setPage] = useState(0);
@@ -62,11 +64,16 @@ const Inventory = () => {
     const loadData = async () => {
         setLoading(true);
         try {
-            if (activeTab === "PRODUCTS") {
-                const [prodRes, catRes] = await Promise.all([getProducts({ page, size: 10 }), getCategories({ size: 100 })]);
+            if (activeTab === "PRODUCTS" || activeTab === "CATEGORIES") {
+                const [prodRes, catRes, layoutRes] = await Promise.all([
+                    getProducts({ page, size: 10 }),
+                    getCategories({ size: 100 }),
+                    getWarehouseLayout()
+                ]);
                 setProducts(prodRes.data?.content || []);
                 setTotalPages(prodRes.data?.totalPages || 1);
                 setCategories(catRes.data?.content || []);
+                setZones(layoutRes?.zones || []);
             } else if (activeTab === "SUMMARY") {
                 const [summaryRes, lowStockRes] = await Promise.all([
                     getGlobalSummary({ size: 100 }),
@@ -134,11 +141,16 @@ const Inventory = () => {
 
     const handleCreateCategory = async () => {
         try {
+            const payload = {
+                ...categoryForm,
+                parentCategoryId: categoryForm.parentCategoryId?.trim() || null,
+                preferredZoneId: categoryForm.preferredZoneId?.trim() || null
+            };
             if (editingCategoryId) {
-                await updateCategory(editingCategoryId, categoryForm);
+                await updateCategory(editingCategoryId, payload);
                 setEditingCategoryId(null);
             } else {
-                await createCategory(categoryForm);
+                await createCategory(payload);
             }
             setShowCategoryModal(false);
             loadData();
@@ -362,7 +374,8 @@ const Inventory = () => {
                     <div className="glass-panel animate-fade-in" style={styles.modal}>
                         <DynamicForm
                             config={{
-                                title: "Create Category", submitLabel: "Create",
+                                title: editingCategoryId ? "Edit Category" : "Create Category", 
+                                submitLabel: editingCategoryId ? "Update" : "Create",
                                 fields: [
                                     { label: "Category Name", type: "text", value: categoryForm.name, onChange: (v) => setCategoryForm({...categoryForm, name: v}) },
                                     { label: "Description", type: "text", value: categoryForm.description, onChange: (v) => setCategoryForm({...categoryForm, description: v}) },
@@ -378,7 +391,18 @@ const Inventory = () => {
                                             </select>
                                         )
                                     },
-                                    { label: "Preferred Zone ID (Optional)", type: "text", value: categoryForm.preferredZoneId, onChange: (v) => setCategoryForm({...categoryForm, preferredZoneId: v}) }
+                                    { 
+                                        label: "Preferred Zone (Optional)", 
+                                        type: "custom", 
+                                        render: () => (
+                                            <select className="input-field" value={categoryForm.preferredZoneId || ""} onChange={(e) => setCategoryForm({...categoryForm, preferredZoneId: e.target.value})}>
+                                                <option value="">None (No Preferred Zone)</option>
+                                                {zones.map(z => (
+                                                    <option key={z.id} value={z.id}>{z.name} ({z.zoneType})</option>
+                                                ))}
+                                            </select>
+                                        )
+                                    }
                                 ]
                             }}
                             onSubmit={handleCreateCategory}
@@ -419,7 +443,6 @@ const Inventory = () => {
                                 </div>
                             </div>
                             
-                            <div><label style={styles.label}>Barcode</label><input className="input-field" value={productForm.barcode} onChange={e => setProductForm({...productForm, barcode: e.target.value})} /></div>
                             <div><label style={styles.label}>Description</label><input className="input-field" value={productForm.description} onChange={e => setProductForm({...productForm, description: e.target.value})} /></div>
                             
                             {/* Thresholds */}

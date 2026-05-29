@@ -7,18 +7,10 @@ export const menuItems = [
     { label: "Purchase", path: "/dashboard/purchase" },
     { label: "Consignments", path: "/dashboard/consignments" },
     { label: "Tasks", path: "/dashboard/tasks" },
-    { label: "Reports", path: "/dashboard/reports" },
-    { label: "Product Master", path: "/dashboard/product-master" },
-    { label: "Catalog", path: "/dashboard/catalog" }
+    { label: "Reports", path: "/dashboard/reports" }
 ];
 
 export const getMenuItemsByRole = (role) => {
-    if (role === "SUPPLIER") {
-        return [
-            { label: "Catalog", path: "/dashboard/catalog" },
-            { label: "Product Master", path: "/dashboard/product-master" }
-        ];
-    }
     if (role === "OPERATOR") {
         return [
             { label: "Console", path: "/dashboard/operator-console" }
@@ -33,7 +25,6 @@ export const getMenuItemsByRole = (role) => {
         { label: "Purchase", path: "/dashboard/purchase" },
         { label: "Consignments", path: "/dashboard/consignments" },
         { label: "Tasks", path: "/dashboard/tasks" },
-        { label: "Reports", path: "/dashboard/reports" },
-        { label: "Product Master", path: "/dashboard/product-master" }
+        { label: "Reports", path: "/dashboard/reports" }
     ];
 };

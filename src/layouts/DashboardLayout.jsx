@@ -36,8 +36,6 @@ export default function DashboardLayout() {
         if (currentPath === "/dashboard" || currentPath === "/dashboard/") {
             if (role === "OPERATOR") {
                 navigate("/dashboard/operator-console", { replace: true });
-            } else if (role === "SUPPLIER") {
-                navigate("/dashboard/catalog", { replace: true });
             } else {
                 navigate("/dashboard/analysis", { replace: true });
             }
@@ -53,8 +51,6 @@ export default function DashboardLayout() {
         if (!isAllowed) {
             if (role === "OPERATOR") {
                 navigate("/dashboard/operator-console", { replace: true });
-            } else if (role === "SUPPLIER") {
-                navigate("/dashboard/catalog", { replace: true });
             } else {
                 navigate("/dashboard/analysis", { replace: true });
             }

@@ -23,7 +23,7 @@ import {
     markBinRentalPaymentPaid 
 } from "../../services/binRentalService";
 import { getAllSuppliers } from "../../services/supplierService";
-import { searchProductMaster } from "../../services/productMasterService";
+import { getProducts } from "../../services/inventoryService";
 import Card from "../../components/ui/Card";
 import DynamicForm from "../../components/DynamicForm";
 import Snackbar from "../../components/Snackbar";
@@ -52,9 +52,8 @@ export default function Consignments() {
         products: []
     });
     
-    // Product master search state inside Agreement creation
-    const [searchQuery, setSearchQuery] = useState("");
-    const [foundProducts, setFoundProducts] = useState([]);
+    // Product catalog state inside Agreement creation
+    const [catalogProducts, setCatalogProducts] = useState([]);
     const [selectedProductDetails, setSelectedProductDetails] = useState({
         productId: "",
         name: "",
@@ -95,6 +94,7 @@ export default function Consignments() {
 
     useEffect(() => {
         loadSuppliers();
+        loadCatalogProducts();
     }, []);
 
     useEffect(() => {
@@ -110,6 +110,15 @@ export default function Consignments() {
             setSuppliers(res.data?.content || []);
         } catch (err) {
             console.error("Error loading suppliers:", err);
+        }
+    };
+
+    const loadCatalogProducts = async () => {
+        try {
+            const res = await getProducts({ size: 100 });
+            setCatalogProducts(res.data?.content || []);
+        } catch (err) {
+            console.error("Error loading products:", err);
         }
     };
 
@@ -155,26 +164,9 @@ export default function Consignments() {
         }
     };
 
-    // Product search helper inside agreement form
-    useEffect(() => {
-        if (searchQuery.length < 2) {
-            setFoundProducts([]);
-            return;
-        }
-        const delay = setTimeout(async () => {
-            try {
-                const res = await searchProductMaster({ query: searchQuery, size: 5 });
-                setFoundProducts(res.data?.content || []);
-            } catch (err) {
-                console.error(err);
-            }
-        }, 300);
-        return () => clearTimeout(delay);
-    }, [searchQuery]);
-
     const addProductToAgreement = () => {
         if (!selectedProductDetails.productId) {
-            return showSnackbar("Please select a product master definition", "error");
+            return showSnackbar("Please select a product definition", "error");
         }
         if (agreementForm.products.some(p => p.productId === selectedProductDetails.productId)) {
             return showSnackbar("Product already added to agreement", "error");
@@ -184,8 +176,6 @@ export default function Consignments() {
             products: [...agreementForm.products, { ...selectedProductDetails }]
         });
         setSelectedProductDetails({ productId: "", name: "", mrp: 100, floorPrice: 80 });
-        setSearchQuery("");
-        setFoundProducts([]);
     };
 
     const removeProductFromAgreement = (productId) => {
@@ -837,41 +827,31 @@ export default function Consignments() {
                                 />
                             </div>
 
-                            {/* Section to select product master definitions */}
+                            {/* Section to select product definitions */}
                             <div style={{ borderTop: "1px solid var(--glass-border)", paddingTop: "16px" }}>
                                 <h4 style={{ marginBottom: "12px", fontWeight: "600" }}>Linked Consignment Products</h4>
                                 
-                                {/* Search products */}
                                 <div style={{ display: "flex", gap: "10px", marginBottom: "16px" }}>
-                                    <div style={{ flex: 1, position: "relative" }}>
-                                        <input 
-                                            type="text" 
+                                    <div style={{ flex: 1 }}>
+                                        <select 
                                             className="input-field"
-                                            placeholder="Search product master by name..."
-                                            value={searchQuery}
-                                            onChange={(e) => setSearchQuery(e.target.value)}
-                                        />
-                                        {foundProducts.length > 0 && (
-                                            <div style={styles.dropdown}>
-                                                {foundProducts.map(p => (
-                                                    <div 
-                                                        key={p.id} 
-                                                        style={styles.dropdownItem}
-                                                        onClick={() => {
-                                                            setSelectedProductDetails({
-                                                                ...selectedProductDetails,
-                                                                productId: p.id,
-                                                                name: p.name
-                                                            });
-                                                            setFoundProducts([]);
-                                                            setSearchQuery(p.name);
-                                                        }}
-                                                    >
-                                                        {p.name} ({p.barcode || "No Barcode"})
-                                                    </div>
-                                                ))}
-                                            </div>
-                                        )}
+                                            value={selectedProductDetails.productId}
+                                            onChange={(e) => {
+                                                const prodId = e.target.value;
+                                                const selectedProd = catalogProducts.find(p => p.id === prodId);
+                                                setSelectedProductDetails({
+                                                    ...selectedProductDetails,
+                                                    productId: prodId,
+                                                    name: selectedProd ? selectedProd.name : ""
+                                                });
+                                            }}
+                                            style={{ width: "100%", padding: "12px", background: "var(--bg-primary)" }}
+                                        >
+                                            <option value="">Select Product</option>
+                                            {catalogProducts.map(p => (
+                                                <option key={p.id} value={p.id}>{p.name} ({p.sku})</option>
+                                            ))}
+                                        </select>
                                     </div>
                                     <input 
                                         type="number" 
@@ -889,7 +869,7 @@ export default function Consignments() {
                                         value={selectedProductDetails.floorPrice}
                                         onChange={(e) => setSelectedProductDetails({ ...selectedProductDetails, floorPrice: Number(e.target.value) })}
                                     />
-                                    <button className="btn-secondary" style={{ padding: "10px" }} onClick={addProductToAgreement}>Add</button>
+                                    <button type="button" className="btn-secondary" style={{ padding: "10px" }} onClick={addProductToAgreement}>Add</button>
                                 </div>
 
                                 {/* List of added products */}

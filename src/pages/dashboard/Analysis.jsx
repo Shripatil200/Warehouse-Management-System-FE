@@ -11,10 +11,6 @@ export default function Analysis() {
 
     useEffect(() => {
         const user = JSON.parse(localStorage.getItem("user") || "{}");
-        if (user.role === "SUPPLIER") {
-            navigate("/dashboard/catalog", { replace: true });
-            return;
-        }
         if (user.role === "OPERATOR") {
             navigate("/dashboard/operator-console", { replace: true });
             return;

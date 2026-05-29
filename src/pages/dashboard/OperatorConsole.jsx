@@ -1,14 +1,20 @@
 import { useState, useEffect, useRef } from "react";
 import { 
     Play, CheckCircle, AlertTriangle, AlertCircle, RefreshCw, 
-    Send, Smartphone, Activity, Key, LogOut, Check, ArrowRight, Layers, Bell, Package, HelpCircle
+    Send, Smartphone, Activity, Key, LogOut, Check, ArrowRight, Layers, Bell, Package, HelpCircle,
+    ClipboardList, ScanLine, Shuffle, Barcode, Volume2, VolumeX, Camera, Download, Printer
 } from "lucide-react";
 import { startTask, completeTask, getCurrentTask } from "../../services/taskService";
 import { getOrderById, verifyAndPack } from "../../services/orderService";
-import { transferStock } from "../../services/inventoryService";
+import { transferStock, getProducts } from "../../services/inventoryService";
+import { getProductBarcodeUrl } from "../../services/barcodeService";
 import Snackbar from "../../components/Snackbar";
 
 export default function OperatorConsole() {
+    // Navigation tab state: 'TASK', 'SCANNER', 'TRANSFER', 'BARCODES'
+    const [activeTab, setActiveTab] = useState("TASK");
+    
+    // Core states
     const [currentTask, setCurrentTask] = useState(null);
     const [orderDetails, setOrderDetails] = useState(null);
     const [loading, setLoading] = useState(false);
@@ -17,8 +23,9 @@ export default function OperatorConsole() {
         { id: 1, title: "System Ready", message: "Awaiting tasks from manager queue...", type: "info", time: new Date() }
     ]);
     const [sseStatus, setSseStatus] = useState("DISCONNECTED");
-    
-    // Pick verification form state
+    const [soundEnabled, setSoundEnabled] = useState(true);
+
+    // Pick verification form state (Tab 2)
     const [pickForm, setPickForm] = useState({
         scannedBinCode: "",
         scannedProductSku: "",
@@ -26,26 +33,58 @@ export default function OperatorConsole() {
         selectedItemId: ""
     });
 
-    // Relocation/Putaway transfer form state
+    // Relocation/Putaway transfer form state (Tab 3)
     const [transferForm, setTransferForm] = useState({
         sourceItemId: "",
         targetBinId: "",
         quantity: 1
     });
 
+    // Barcode Hub state (Tab 4)
+    const [barcodeSku, setBarcodeSku] = useState("");
+    const [barcodeUrl, setBarcodeUrl] = useState("");
+    const [barcodeLoading, setBarcodeLoading] = useState(false);
+    const [availableProducts, setAvailableProducts] = useState([]);
+    
+    // Camera streaming state
+    const videoRef = useRef(null);
+    const [cameraActive, setCameraActive] = useState(false);
+
     const [snackbar, setSnackbar] = useState({ open: false, message: "", type: "success" });
     const esRef = useRef(null);
 
+    // Initial setup
     useEffect(() => {
         loadActiveTask();
         connectSse();
+        loadAvailableProducts();
 
         return () => {
             if (esRef.current) {
                 esRef.current.close();
             }
+            stopCamera();
         };
     }, []);
+
+    // Camera side-effects when switching tabs
+    useEffect(() => {
+        if (activeTab === "SCANNER") {
+            startCamera();
+        } else {
+            stopCamera();
+        }
+    }, [activeTab]);
+
+    // Load active products for barcode generator list
+    const loadAvailableProducts = async () => {
+        try {
+            const res = await getProducts({ size: 10 });
+            setAvailableProducts(res.data?.content || []);
+        } catch (err) {
+            console.error("Failed to load products for barcode quick generator:", err);
+        }
+    };
 
     // Load active task and populate related data
     const loadActiveTask = async () => {
@@ -98,7 +137,7 @@ export default function OperatorConsole() {
 
         setSseStatus("CONNECTING");
         const token = localStorage.getItem("token");
-        // Using backend URL configuration or relative proxy
+        // Connect to stream
         const sseUrl = `http://localhost:8080/api/v1/tasks/stream?token=${token}`;
 
         try {
@@ -109,9 +148,9 @@ export default function OperatorConsole() {
                 setSseStatus("CONNECTED");
                 try {
                     const data = JSON.parse(e.data);
-                    addNotification("Radio Stream Connected", data.message || "Awaiting assignments...", "success");
+                    addNotification("SSE connected", data.message || "Awaiting assignments...", "success");
                 } catch {
-                    addNotification("Radio Stream Connected", "Awaiting assignments...", "success");
+                    addNotification("SSE connected", "Awaiting assignments...", "success");
                 }
             });
 
@@ -121,6 +160,7 @@ export default function OperatorConsole() {
                     setCurrentTask(task);
                     addNotification("New Task Assigned!", `${task.type} assigned at location: ${task.sourceLocation}`, "info");
                     showSnackbar(`New ${task.type} Task Assigned!`, "info");
+                    playSound("success");
                     
                     if (task.type === "PICKING" && task.sourceOrderId) {
                         fetchOrder(task.sourceOrderId);
@@ -132,12 +172,40 @@ export default function OperatorConsole() {
 
             es.onerror = () => {
                 setSseStatus("ERROR");
-                addNotification("Connection Dropped", "EventSource failed. Falling back to poll/refresh.", "warning");
+                addNotification("Connection Dropped", "SSE stream failed. Reconnecting in background.", "warning");
                 es.close();
             };
         } catch (err) {
             setSseStatus("ERROR");
             console.error("SSE connection setup failed:", err);
+        }
+    };
+
+    // Synthesize scan alert sound using browser Web Audio API
+    const playSound = (type) => {
+        if (!soundEnabled) return;
+        try {
+            const ctx = new (window.AudioContext || window.webkitAudioContext)();
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+            osc.connect(gain);
+            gain.connect(ctx.destination);
+
+            if (type === "success") {
+                osc.frequency.setValueAtTime(1200, ctx.currentTime);
+                gain.gain.setValueAtTime(0.08, ctx.currentTime);
+                osc.start();
+                gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.12);
+                osc.stop(ctx.currentTime + 0.12);
+            } else if (type === "error") {
+                osc.frequency.setValueAtTime(240, ctx.currentTime);
+                gain.gain.setValueAtTime(0.15, ctx.currentTime);
+                osc.start();
+                gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.22);
+                osc.stop(ctx.currentTime + 0.22);
+            }
+        } catch (e) {
+            console.warn("Audio feedback not allowed by browser permissions.", e);
         }
     };
 
@@ -162,8 +230,10 @@ export default function OperatorConsole() {
             setCurrentTask(res.data || { ...currentTask, status: "IN_PROGRESS" });
             addNotification("Task Started", `In-progress: ${currentTask.type}`, "success");
             showSnackbar("Task started! Secure scanning active.", "success");
+            playSound("success");
         } catch (err) {
             showSnackbar(err.response?.data?.message || "Failed to start task", "error");
+            playSound("error");
         } finally {
             setTaskActionLoading(false);
         }
@@ -178,10 +248,12 @@ export default function OperatorConsole() {
             showSnackbar("Task completed successfully!", "success");
             setCurrentTask(null);
             setOrderDetails(null);
-            // Refresh to see if next task auto-assigned
+            playSound("success");
+            // Sync registry
             setTimeout(loadActiveTask, 1000);
         } catch (err) {
             showSnackbar(err.response?.data?.message || "Failed to mark task complete", "error");
+            playSound("error");
         } finally {
             setTaskActionLoading(false);
         }
@@ -189,7 +261,7 @@ export default function OperatorConsole() {
 
     // Verify picking scan
     const handleVerifyPick = async (e) => {
-        e.preventDefault();
+        if (e) e.preventDefault();
         if (!currentTask || !currentTask.sourceOrderId) return;
         
         setTaskActionLoading(true);
@@ -204,6 +276,7 @@ export default function OperatorConsole() {
 
             addNotification("Scan Success", `Verified pick of ${pickForm.scannedProductSku} from ${pickForm.scannedBinCode}`, "success");
             showSnackbar("Pick verified and item packed!", "success");
+            playSound("success");
 
             // Reset scan fields
             setPickForm(prev => ({
@@ -215,8 +288,9 @@ export default function OperatorConsole() {
             // Reload order to reflect current status
             fetchOrder(currentTask.sourceOrderId);
         } catch (err) {
-            addNotification("Scan Mismatch", err.response?.data?.message || "Incorrect item or bin scanned", "error");
-            showSnackbar(err.response?.data?.message || "Scan verification mismatch", "error");
+            addNotification("Scan Mismatch", err.response?.data?.message || err.message || "Incorrect item or bin scanned", "error");
+            showSnackbar(err.response?.data?.message || err.message || "Scan verification mismatch", "error");
+            playSound("error");
         } finally {
             setTaskActionLoading(false);
         }
@@ -224,7 +298,7 @@ export default function OperatorConsole() {
 
     // Perform internal transfer (Relocation / Putaway)
     const handleVerifyTransfer = async (e) => {
-        e.preventDefault();
+        if (e) e.preventDefault();
         setTaskActionLoading(true);
         try {
             await transferStock({
@@ -235,6 +309,7 @@ export default function OperatorConsole() {
 
             addNotification("Transfer Success", `Moved item to bin: ${transferForm.targetBinId}`, "success");
             showSnackbar("Inventory transfer complete!", "success");
+            playSound("success");
 
             // Reset fields
             setTransferForm({
@@ -243,11 +318,76 @@ export default function OperatorConsole() {
                 quantity: 1
             });
         } catch (err) {
-            addNotification("Transfer Error", err.response?.data?.message || "Failed to transfer item", "error");
-            showSnackbar(err.response?.data?.message || "Inventory transfer failed", "error");
+            addNotification("Transfer Error", err.response?.data?.message || err.message || "Failed to transfer item", "error");
+            showSnackbar(err.response?.data?.message || err.message || "Inventory transfer failed", "error");
+            playSound("error");
         } finally {
             setTaskActionLoading(false);
         }
+    };
+
+    // Generate Barcode
+    const handleGenerateBarcode = async (skuCode) => {
+        const target = skuCode || barcodeSku;
+        if (!target) {
+            showSnackbar("Please enter a SKU", "error");
+            return;
+        }
+        setBarcodeLoading(true);
+        try {
+            if (barcodeUrl) {
+                URL.revokeObjectURL(barcodeUrl);
+            }
+            const url = await getProductBarcodeUrl(target);
+            setBarcodeUrl(url);
+            showSnackbar("Barcode loaded successfully", "success");
+            playSound("success");
+        } catch (err) {
+            showSnackbar("Barcode generation failed", "error");
+            playSound("error");
+        } finally {
+            setBarcodeLoading(false);
+        }
+    };
+
+    // Camera setup
+    const startCamera = async () => {
+        try {
+            if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+                const stream = await navigator.mediaDevices.getUserMedia({
+                    video: { facingMode: "environment" }
+                });
+                if (videoRef.current) {
+                    videoRef.current.srcObject = stream;
+                    setCameraActive(true);
+                }
+            }
+        } catch (err) {
+            console.warn("Camera media access blocked or unavailable: using mock scanner viewport.", err);
+            setCameraActive(false);
+        }
+    };
+
+    const stopCamera = () => {
+        if (videoRef.current && videoRef.current.srcObject) {
+            const tracks = videoRef.current.srcObject.getTracks();
+            tracks.forEach(track => track.stop());
+            videoRef.current.srcObject = null;
+        }
+        setCameraActive(false);
+    };
+
+    // Mock Scan Simulator Click handlers
+    const simulateScanBin = (code) => {
+        setPickForm(prev => ({ ...prev, scannedBinCode: code }));
+        addNotification("Scanned Bin Label", `Bin code captured: ${code}`, "info");
+        playSound("success");
+    };
+
+    const simulateScanProduct = (sku) => {
+        setPickForm(prev => ({ ...prev, scannedProductSku: sku }));
+        addNotification("Scanned Product SKU", `SKU captured: ${sku}`, "info");
+        playSound("success");
     };
 
     const showSnackbar = (message, type = "success") => {
@@ -256,428 +396,688 @@ export default function OperatorConsole() {
 
     const getPriorityColor = (priority) => {
         switch (priority) {
-            case "URGENT": return { bg: "rgba(239, 68, 68, 0.15)", text: "#ef4444", border: "rgba(239, 68, 68, 0.3)" };
-            case "HIGH": return { bg: "rgba(245, 158, 11, 0.15)", text: "#f59e0b", border: "rgba(245, 158, 11, 0.3)" };
-            default: return { bg: "rgba(59, 130, 246, 0.15)", text: "#3b82f6", border: "rgba(59, 130, 246, 0.3)" };
+            case "URGENT": return { bg: "rgba(239, 68, 68, 0.2)", text: "#f87171", border: "rgba(239, 68, 68, 0.4)" };
+            case "HIGH": return { bg: "rgba(245, 158, 11, 0.2)", text: "#fbbf24", border: "rgba(245, 158, 11, 0.4)" };
+            default: return { bg: "rgba(59, 130, 246, 0.2)", text: "#60a5fa", border: "rgba(59, 130, 246, 0.4)" };
         }
     };
 
+    const handlePrintBarcode = () => {
+        const printWindow = window.open("", "_blank");
+        printWindow.document.write(`
+            <html>
+                <head><title>Print Barcode - ${barcodeSku}</title></head>
+                <body style="display:flex;flex-direction:column;justify-content:center;align-items:center;height:100vh;margin:0;font-family:sans-serif;">
+                    <h3>SKU: ${barcodeSku}</h3>
+                    <img src="${barcodeUrl}" style="width:300px;image-rendering:pixelated;" />
+                    <p style="font-size:14px;margin-top:20px;">WMS Pro Printed Label</p>
+                    <script>
+                        window.onload = function() {
+                            window.print();
+                            window.close();
+                        }
+                    </script>
+                </body>
+            </html>
+        `);
+        printWindow.document.close();
+    };
+
     return (
-        <div style={styles.consoleContainer}>
-            {/* Operator Mobile Card Frame */}
-            <div style={styles.mobileFrame} className="glass-panel">
-                {/* Header */}
-                <div style={styles.mobileHeader}>
-                    <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-                        <Smartphone size={22} color="var(--accent-primary)" />
-                        <span style={styles.headerText}>Radio Scanner Console</span>
-                    </div>
-                    <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-                        <span style={{ 
-                            ...styles.sseBadge, 
-                            borderColor: sseStatus === "CONNECTED" ? "#10b981" : sseStatus === "CONNECTING" ? "#f59e0b" : "#ef4444",
-                            color: sseStatus === "CONNECTED" ? "#10b981" : sseStatus === "CONNECTING" ? "#f59e0b" : "#ef4444",
-                            background: sseStatus === "CONNECTED" ? "rgba(16, 185, 129, 0.1)" : sseStatus === "CONNECTING" ? "rgba(245, 158, 11, 0.1)" : "rgba(239, 68, 68, 0.1)"
-                        }}>
-                            {sseStatus}
-                        </span>
-                        <button style={styles.refreshBtn} onClick={() => { loadActiveTask(); connectSse(); }}>
-                            <RefreshCw size={16} className={loading ? "animate-spin" : ""} />
-                        </button>
-                    </div>
+        <div style={styles.appViewport}>
+            {/* Top Bar */}
+            <div style={styles.topBar}>
+                <div style={styles.topBarLeft}>
+                    <Smartphone size={20} color="var(--accent-primary)" />
+                    <span style={styles.topBarTitle}>Operator Terminal</span>
                 </div>
+                <div style={styles.topBarRight}>
+                    <button 
+                        style={styles.soundToggle} 
+                        onClick={() => setSoundEnabled(prev => !prev)}
+                        title={soundEnabled ? "Disable beep sound" : "Enable beep sound"}
+                    >
+                        {soundEnabled ? <Volume2 size={18} color="#10b981" /> : <VolumeX size={18} color="#ef4444" />}
+                    </button>
+                    <span style={{ 
+                        ...styles.statusBadge, 
+                        borderColor: sseStatus === "CONNECTED" ? "#10b981" : sseStatus === "CONNECTING" ? "#f59e0b" : "#ef4444",
+                        color: sseStatus === "CONNECTED" ? "#10b981" : sseStatus === "CONNECTING" ? "#f59e0b" : "#ef4444",
+                        background: sseStatus === "CONNECTED" ? "rgba(16, 185, 129, 0.1)" : sseStatus === "CONNECTING" ? "rgba(245, 158, 11, 0.1)" : "rgba(239, 68, 68, 0.1)"
+                    }}>
+                        {sseStatus}
+                    </span>
+                    <button style={styles.refreshBtn} onClick={() => { loadActiveTask(); connectSse(); }}>
+                        <RefreshCw size={14} className={loading ? "animate-spin" : ""} />
+                    </button>
+                </div>
+            </div>
 
-                {/* Main Content Area */}
-                <div style={styles.mobileBody}>
-                    {loading ? (
-                        <div style={styles.centered}>
-                            <div className="spinner"></div>
-                            <p style={{ marginTop: "12px", color: "var(--text-secondary)" }}>Synchronizing active task...</p>
-                        </div>
-                    ) : currentTask ? (
-                        <div style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
-                            {/* ACTIVE TASK CARD */}
-                            <div style={styles.taskCard}>
-                                <div style={styles.cardHeader}>
-                                    <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-                                        <Activity size={18} color="var(--accent-primary)" />
-                                        <span style={styles.cardTitle}>Assigned Work Unit</span>
-                                    </div>
-                                    <span style={{
-                                        ...styles.priorityBadge,
-                                        ...getPriorityColor(currentTask.priority)
-                                    }}>
-                                        {currentTask.priority}
-                                    </span>
-                                </div>
-
-                                <div style={{ display: "flex", flexDirection: "column", gap: "10px", marginTop: "12px" }}>
-                                    <div style={styles.infoRow}>
-                                        <span style={styles.infoLabel}>Task ID</span>
-                                        <span style={styles.infoValueMonospace}>{currentTask.taskId.slice(0, 8)}...</span>
-                                    </div>
-                                    <div style={styles.infoRow}>
-                                        <span style={styles.infoLabel}>Work Type</span>
-                                        <span style={{ ...styles.infoValue, fontWeight: "700", color: "var(--accent-primary)" }}>{currentTask.type}</span>
-                                    </div>
-                                    <div style={styles.infoRow}>
-                                        <span style={styles.infoLabel}>Source Rack</span>
-                                        <span style={styles.infoValueHighlight}>{currentTask.sourceLocation || "DOCK_RECEIVING"}</span>
-                                    </div>
-                                    {currentTask.destinationLocation && (
-                                        <div style={styles.infoRow}>
-                                            <span style={styles.infoLabel}>Target Rack</span>
-                                            <span style={styles.infoValueHighlightGreen}>{currentTask.destinationLocation}</span>
-                                        </div>
-                                    )}
-                                    {currentTask.notes && (
-                                        <div style={styles.notesBlock}>
-                                            <span style={{ fontSize: "11px", fontWeight: "700", color: "var(--text-secondary)" }}>MANAGER INSTRUCTIONS:</span>
-                                            <p style={{ margin: "4px 0 0 0", fontSize: "13px", color: "#f59e0b" }}>{currentTask.notes}</p>
-                                        </div>
-                                    )}
-                                </div>
-
-                                {/* TASK ACTION BUTTONS */}
-                                <div style={{ marginTop: "20px", display: "flex", gap: "10px" }}>
-                                    {currentTask.status === "ASSIGNED" ? (
-                                        <button 
-                                            className="btn-primary" 
-                                            style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center", gap: "8px", padding: "12px" }}
-                                            onClick={handleStartTask}
-                                            disabled={taskActionLoading}
-                                        >
-                                            <Play size={18} /> Start Work Operation
-                                        </button>
-                                    ) : (
-                                        <button 
-                                            className="btn-secondary" 
-                                            style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center", gap: "8px", padding: "12px", color: "var(--success)", borderColor: "rgba(16, 185, 129, 0.3)" }}
-                                            onClick={handleCompleteTask}
-                                            disabled={taskActionLoading}
-                                        >
-                                            <CheckCircle size={18} /> Mark Task Complete
-                                        </button>
-                                    )}
-                                </div>
+            {/* Scrollable View Area */}
+            <div style={styles.mainScrollable}>
+                
+                {/* 📋 TAB 1: ACTIVE TASK */}
+                {activeTab === "TASK" && (
+                    <div style={styles.tabContent} className="animate-fade-in">
+                        {loading ? (
+                            <div style={styles.centeredLoader}>
+                                <div className="spinner"></div>
+                                <p style={{ marginTop: "12px", color: "var(--text-secondary)" }}>Refreshing registry...</p>
                             </div>
+                        ) : currentTask ? (
+                            <div style={styles.cardList}>
+                                <div style={styles.mobileCard} className="glass-panel">
+                                    <div style={styles.cardHeader}>
+                                        <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                                            <Activity size={18} color="var(--accent-primary)" />
+                                            <span style={styles.cardTitle}>Assigned Work Unit</span>
+                                        </div>
+                                        <span style={{
+                                            ...styles.priorityLabel,
+                                            ...getPriorityColor(currentTask.priority)
+                                        }}>
+                                            {currentTask.priority}
+                                        </span>
+                                    </div>
 
-                            {/* WORK VERIFICATION AREA */}
-                            {currentTask.status === "IN_PROGRESS" && (
-                                <div style={styles.verifyCard}>
-                                    <h4 style={styles.verifyHeading}>
-                                        <Key size={16} color="var(--success)" /> Hardware Scan Verification
-                                    </h4>
+                                    <div style={styles.infoFields}>
+                                        <div style={styles.infoRow}>
+                                            <span style={styles.infoLabel}>Task ID</span>
+                                            <span style={styles.infoValueMonospace}>{currentTask.taskId.slice(0, 8)}...</span>
+                                        </div>
+                                        <div style={styles.infoRow}>
+                                            <span style={styles.infoLabel}>Work Type</span>
+                                            <span style={{ ...styles.infoValue, fontWeight: "700", color: "var(--accent-primary)" }}>{currentTask.type}</span>
+                                        </div>
+                                        <div style={styles.infoRow}>
+                                            <span style={styles.infoLabel}>Source Location</span>
+                                            <span style={styles.infoValueHighlight}>{currentTask.sourceLocation || "DOCK_RECEIVING"}</span>
+                                        </div>
+                                        {currentTask.destinationLocation && (
+                                            <div style={styles.infoRow}>
+                                                <span style={styles.infoLabel}>Target Location</span>
+                                                <span style={styles.infoValueHighlightGreen}>{currentTask.destinationLocation}</span>
+                                            </div>
+                                        )}
+                                        {currentTask.notes && (
+                                            <div style={styles.notesBlock}>
+                                                <span style={{ fontSize: "11px", fontWeight: "700", color: "var(--text-secondary)" }}>INSTRUCTIONS:</span>
+                                                <p style={{ margin: "4px 0 0 0", fontSize: "13px", color: "#f59e0b" }}>{currentTask.notes}</p>
+                                            </div>
+                                        )}
+                                    </div>
 
-                                    {currentTask.type === "PICKING" ? (
-                                        <form onSubmit={handleVerifyPick} style={{ display: "flex", flexDirection: "column", gap: "12px", marginTop: "12px" }}>
-                                            {/* Picking list helper */}
-                                            {orderDetails ? (
-                                                <div style={styles.orderHelperBox}>
-                                                    <span style={{ fontSize: "12px", fontWeight: "bold", color: "var(--accent-primary)", display: "block", marginBottom: "6px" }}>
-                                                        Order Details: {orderDetails.orderNumber}
-                                                    </span>
-                                                    {orderDetails.items?.map((item) => (
-                                                        <div 
-                                                            key={item.inventoryItemId} 
-                                                            style={{ 
-                                                                ...styles.orderHelperItem, 
-                                                                borderColor: pickForm.selectedItemId === item.inventoryItemId ? "var(--accent-primary)" : "var(--glass-border)",
-                                                                background: pickForm.selectedItemId === item.inventoryItemId ? "rgba(59, 130, 246, 0.08)" : "transparent"
-                                                            }}
-                                                            onClick={() => setPickForm(prev => ({ ...prev, selectedItemId: item.inventoryItemId, quantity: item.quantity }))}
-                                                        >
-                                                            <div style={{ display: "flex", justifyContent: "space-between" }}>
-                                                                <span style={{ fontWeight: "600", fontSize: "13px" }}>{item.productName}</span>
-                                                                <span style={{ fontWeight: "bold", color: "var(--accent-primary)", fontSize: "13px" }}>Qty: {item.quantity}</span>
-                                                            </div>
-                                                            <div style={{ display: "flex", justifyContent: "space-between", marginTop: "4px", fontSize: "11px", color: "var(--text-secondary)" }}>
-                                                                <span>SKU: {item.sku}</span>
-                                                                <span>Location: {item.binCode}</span>
-                                                            </div>
-                                                        </div>
-                                                    ))}
+                                    <div style={{ marginTop: "24px" }}>
+                                        {currentTask.status === "ASSIGNED" ? (
+                                            <button 
+                                                className="btn-primary" 
+                                                style={styles.fullWidthBtn}
+                                                onClick={handleStartTask}
+                                                disabled={taskActionLoading}
+                                            >
+                                                <Play size={18} /> Start Work Operation
+                                            </button>
+                                        ) : (
+                                            <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
+                                                <button 
+                                                    className="btn-primary" 
+                                                    style={{ ...styles.fullWidthBtn, background: "var(--accent-gradient)" }}
+                                                    onClick={() => setActiveTab("SCANNER")}
+                                                >
+                                                    <ScanLine size={18} /> Go to Scan Verification
+                                                </button>
+                                                <button 
+                                                    className="btn-secondary" 
+                                                    style={{ ...styles.fullWidthBtn, color: "var(--success)", borderColor: "rgba(16, 185, 129, 0.4)" }}
+                                                    onClick={handleCompleteTask}
+                                                    disabled={taskActionLoading}
+                                                >
+                                                    <CheckCircle size={18} /> Complete Task
+                                                </button>
+                                            </div>
+                                        )}
+                                    </div>
+                                </div>
+
+                                {/* Order details card helper */}
+                                {currentTask.status === "IN_PROGRESS" && orderDetails && (
+                                    <div style={styles.mobileCard} className="glass-panel">
+                                        <div style={styles.cardHeader}>
+                                            <span style={styles.cardTitle}>Fulfillment Checklist</span>
+                                            <span style={{ fontSize: "12px", color: "var(--text-secondary)" }}>{orderDetails.orderNumber}</span>
+                                        </div>
+                                        <div style={styles.checklistFeed}>
+                                            {orderDetails.items?.map((item) => (
+                                                <div 
+                                                    key={item.inventoryItemId} 
+                                                    style={{ 
+                                                        ...styles.checklistItem, 
+                                                        borderColor: pickForm.selectedItemId === item.inventoryItemId ? "var(--accent-primary)" : "var(--glass-border)",
+                                                        background: pickForm.selectedItemId === item.inventoryItemId ? "rgba(59, 130, 246, 0.08)" : "transparent"
+                                                    }}
+                                                >
+                                                    <div style={{ display: "flex", justifyContent: "space-between" }}>
+                                                        <span style={{ fontWeight: "700", fontSize: "14px" }}>{item.productName}</span>
+                                                        <span style={{ fontWeight: "bold", color: "var(--accent-primary)" }}>Qty: {item.quantity}</span>
+                                                    </div>
+                                                    <div style={{ display: "flex", justifyContent: "space-between", marginTop: "4px", fontSize: "11px", color: "var(--text-secondary)" }}>
+                                                        <span>SKU: {item.sku}</span>
+                                                        <span>Bin: {item.binCode}</span>
+                                                    </div>
                                                 </div>
+                                            ))}
+                                        </div>
+                                    </div>
+                                )}
+                            </div>
+                        ) : (
+                            <div style={styles.standbyView}>
+                                <Activity size={56} color="var(--text-secondary)" style={{ animation: "pulse 2s infinite" }} />
+                                <h3 style={{ fontSize: "20px", fontWeight: "700", marginTop: "16px" }}>Terminal Standby</h3>
+                                <p style={{ fontSize: "14px", color: "var(--text-secondary)", maxWidth: "280px", margin: "8px auto 0 auto", lineHeight: "1.6" }}>
+                                    Your radio channel is active. Real-time tasks will push automatically from the manager's dispatch queue.
+                                </p>
+                                <button className="btn-secondary" style={{ marginTop: "24px" }} onClick={loadActiveTask}>
+                                    <RefreshCw size={14} style={{ marginRight: "6px" }} /> Poll Active Registry
+                                </button>
+                            </div>
+                        )}
+
+                        {/* Live Alert Feed */}
+                        <div style={{ ...styles.mobileCard, marginTop: "16px" }} className="glass-panel">
+                            <div style={styles.alertHeader}>
+                                <span style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "14px", fontWeight: "700" }}>
+                                    <Bell size={16} color="var(--accent-primary)" /> Terminal Alerts
+                                </span>
+                                <span style={{ fontSize: "11px", color: "var(--text-secondary)" }}>Last events</span>
+                            </div>
+                            <div style={styles.alertFeed}>
+                                {notifications.map((n) => (
+                                    <div key={n.id} style={styles.alertFeedItem}>
+                                        <div style={{ display: "flex", gap: "10px", alignItems: "flex-start" }}>
+                                            {n.type === "success" ? (
+                                                <Check size={14} color="#10b981" />
+                                            ) : n.type === "warning" ? (
+                                                <AlertTriangle size={14} color="#f59e0b" />
+                                            ) : n.type === "error" ? (
+                                                <AlertCircle size={14} color="#ef4444" />
                                             ) : (
-                                                <div style={{ fontSize: "12px", color: "var(--text-secondary)", fontStyle: "italic" }}>
-                                                    Loading order items details...
-                                                </div>
+                                                <Package size={14} color="#3b82f6" />
                                             )}
+                                            <div>
+                                                <span style={{ fontSize: "12px", fontWeight: "600", color: "var(--text-primary)", display: "block" }}>{n.title}</span>
+                                                <p style={{ margin: "2px 0 0 0", fontSize: "11px", color: "var(--text-secondary)" }}>{n.message}</p>
+                                            </div>
+                                        </div>
+                                        <span style={styles.feedTime}>{n.time.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</span>
+                                    </div>
+                                ))}
+                            </div>
+                        </div>
+                    </div>
+                )}
 
-                                            <div style={styles.formGroup}>
-                                                <label style={styles.formLabel}>Physical Bin Scanner Code</label>
+                {/* 📷 TAB 2: SCAN STATION */}
+                {activeTab === "SCANNER" && (
+                    <div style={styles.tabContent} className="animate-fade-in">
+                        <div style={styles.mobileCard} className="glass-panel">
+                            <h4 style={styles.panelTitle}>
+                                <ScanLine size={16} color="#10b981" /> Fulfillment Pick Station
+                            </h4>
+
+                            {currentTask && currentTask.type === "PICKING" && currentTask.status === "IN_PROGRESS" ? (
+                                <div style={{ display: "flex", flexDirection: "column", gap: "16px", marginTop: "12px" }}>
+                                    
+                                    {/* Simulated Camera Viewfinder */}
+                                    <div style={styles.scannerViewport}>
+                                        <video ref={videoRef} style={styles.cameraVideo} playsInline muted></video>
+                                        <div style={styles.scanTargetOverlay}>
+                                            <div style={styles.scanTargetBox}>
+                                                <div style={styles.laserLine}></div>
+                                            </div>
+                                            <div style={styles.scanInstructionText}>
+                                                {!pickForm.scannedBinCode ? "POSITION SCANNER OVER BIN BARCODE" : "POSITION SCANNER OVER SKU LABEL"}
+                                            </div>
+                                        </div>
+                                        
+                                        {/* Quick Simulator Buttons overlay */}
+                                        <div style={styles.simulatorOverlays}>
+                                            {orderDetails?.items?.map((item) => (
+                                                <div key={item.inventoryItemId} style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
+                                                    {!pickForm.scannedBinCode ? (
+                                                        <button 
+                                                            type="button" 
+                                                            style={styles.simScanBtn}
+                                                            onClick={() => simulateScanBin(item.binCode)}
+                                                        >
+                                                            Simulate Bin Scan: {item.binCode}
+                                                        </button>
+                                                    ) : !pickForm.scannedProductSku ? (
+                                                        <button 
+                                                            type="button" 
+                                                            style={{ ...styles.simScanBtn, background: "rgba(139, 92, 246, 0.85)" }}
+                                                            onClick={() => simulateScanProduct(item.sku)}
+                                                        >
+                                                            Simulate Product SKU Scan: {item.sku}
+                                                        </button>
+                                                    ) : null}
+                                                </div>
+                                            ))}
+                                        </div>
+                                    </div>
+
+                                    {/* Scan results and validation */}
+                                    <form onSubmit={handleVerifyPick} style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
+                                        {orderDetails && (
+                                            <div style={styles.targetHelperText}>
+                                                <span style={{ color: "var(--text-secondary)" }}>Target Bin:</span> 
+                                                <span style={{ fontWeight: "700", color: "#f59e0b", marginLeft: "4px" }}>
+                                                    {orderDetails.items?.find(i => i.inventoryItemId === pickForm.selectedItemId)?.binCode || "No Active Bin"}
+                                                </span>
+                                                <span style={{ color: "var(--text-secondary)", marginLeft: "12px" }}>Target SKU:</span> 
+                                                <span style={{ fontWeight: "700", color: "#3b82f6", marginLeft: "4px" }}>
+                                                    {orderDetails.items?.find(i => i.inventoryItemId === pickForm.selectedItemId)?.sku || "No SKU"}
+                                                </span>
+                                            </div>
+                                        )}
+
+                                        <div style={styles.formGroup}>
+                                            <label style={styles.formLabel}>Scanned Bin Barcode</label>
+                                            <div style={{ display: "flex", gap: "6px" }}>
                                                 <input 
                                                     type="text" 
                                                     className="input-field"
-                                                    placeholder="Scan or type rack barcode (e.g. ZONE-A-AISLE-01-BIN-005)"
+                                                    placeholder="Awaiting Bin Scan..."
                                                     value={pickForm.scannedBinCode}
                                                     onChange={(e) => setPickForm({ ...pickForm, scannedBinCode: e.target.value })}
                                                     required
                                                 />
+                                                {pickForm.scannedBinCode && <span style={styles.inputOkBadge}><Check size={16} /></span>}
                                             </div>
+                                        </div>
 
-                                            <div style={styles.formGroup}>
-                                                <label style={styles.formLabel}>Physical Product Barcode (SKU)</label>
+                                        <div style={styles.formGroup}>
+                                            <label style={styles.formLabel}>Scanned Product SKU</label>
+                                            <div style={{ display: "flex", gap: "6px" }}>
                                                 <input 
                                                     type="text" 
                                                     className="input-field"
-                                                    placeholder="Scan or type item label (e.g. APP-IP17-256-BLK)"
+                                                    placeholder="Awaiting Product Scan..."
                                                     value={pickForm.scannedProductSku}
                                                     onChange={(e) => setPickForm({ ...pickForm, scannedProductSku: e.target.value })}
                                                     required
                                                 />
+                                                {pickForm.scannedProductSku && <span style={styles.inputOkBadge}><Check size={16} /></span>}
                                             </div>
+                                        </div>
 
-                                            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px" }}>
-                                                <div style={styles.formGroup}>
-                                                    <label style={styles.formLabel}>Qty Picked</label>
-                                                    <input 
-                                                        type="number" 
-                                                        className="input-field"
-                                                        value={pickForm.quantity}
-                                                        onChange={(e) => setPickForm({ ...pickForm, quantity: Number(e.target.value) })}
-                                                        min="1"
-                                                        required
-                                                    />
-                                                </div>
-                                                <button 
-                                                    type="submit" 
-                                                    className="btn-primary" 
-                                                    style={{ height: "45px", marginTop: "24px", display: "flex", alignItems: "center", justifyContent: "center", gap: "6px" }}
-                                                    disabled={taskActionLoading}
-                                                >
-                                                    <Send size={16} /> Commit Pick
-                                                </button>
-                                            </div>
-                                        </form>
-                                    ) : (
-                                        /* Relocation and Putaway Transfer scan simulator */
-                                        <form onSubmit={handleVerifyTransfer} style={{ display: "flex", flexDirection: "column", gap: "12px", marginTop: "12px" }}>
-                                            <div style={styles.notesBlock}>
-                                                <span style={{ fontSize: "11px", fontWeight: "700", color: "var(--text-secondary)" }}>TRANSFER HINT:</span>
-                                                <p style={{ margin: "4px 0 0 0", fontSize: "12px", color: "var(--text-secondary)" }}>
-                                                    Please scan/input the inventory item ID and the destination bin UUID. Relocate physical stocks safely.
-                                                </p>
-                                            </div>
-                                            
+                                        <div style={{ display: "grid", gridTemplateColumns: "100px 1fr", gap: "10px", marginTop: "8px" }}>
                                             <div style={styles.formGroup}>
-                                                <label style={styles.formLabel}>Inventory Item ID</label>
+                                                <label style={styles.formLabel}>Qty Picked</label>
                                                 <input 
-                                                    type="text" 
+                                                    type="number" 
                                                     className="input-field"
-                                                    placeholder="Type or scan physical item UUID"
-                                                    value={transferForm.sourceItemId}
-                                                    onChange={(e) => setTransferForm({ ...transferForm, sourceItemId: e.target.value })}
+                                                    value={pickForm.quantity}
+                                                    onChange={(e) => setPickForm({ ...pickForm, quantity: Number(e.target.value) })}
+                                                    min="1"
                                                     required
                                                 />
                                             </div>
-
-                                            <div style={styles.formGroup}>
-                                                <label style={styles.formLabel}>Target Storage Bin ID (UUID)</label>
-                                                <input 
-                                                    type="text" 
-                                                    className="input-field"
-                                                    placeholder="Type or scan target bin UUID"
-                                                    value={transferForm.targetBinId}
-                                                    onChange={(e) => setTransferForm({ ...transferForm, targetBinId: e.target.value })}
-                                                    required
-                                                />
-                                            </div>
-
-                                            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px" }}>
-                                                <div style={styles.formGroup}>
-                                                    <label style={styles.formLabel}>Qty Moved</label>
-                                                    <input 
-                                                        type="number" 
-                                                        className="input-field"
-                                                        value={transferForm.quantity}
-                                                        onChange={(e) => setTransferForm({ ...transferForm, quantity: Number(e.target.value) })}
-                                                        min="1"
-                                                        required
-                                                    />
-                                                </div>
-                                                <button 
-                                                    type="submit" 
-                                                    className="btn-primary" 
-                                                    style={{ height: "45px", marginTop: "24px", display: "flex", alignItems: "center", justifyContent: "center", gap: "6px" }}
-                                                    disabled={taskActionLoading}
-                                                >
-                                                    <ArrowRight size={16} /> Execute Move
-                                                </button>
-                                            </div>
-                                        </form>
-                                    )}
+                                            <button 
+                                                type="submit" 
+                                                className="btn-primary" 
+                                                style={{ height: "42px", marginTop: "20px", display: "flex", alignItems: "center", justifyContent: "center", gap: "6px" }}
+                                                disabled={taskActionLoading || !pickForm.scannedBinCode || !pickForm.scannedProductSku}
+                                            >
+                                                <Send size={16} /> Commit Scan Pack
+                                            </button>
+                                        </div>
+                                    </form>
+                                </div>
+                            ) : (
+                                <div style={styles.standbyView}>
+                                    <AlertTriangle size={48} color="var(--warning)" />
+                                    <h3 style={{ fontSize: "18px", fontWeight: "700", marginTop: "16px" }}>Scan Station Locked</h3>
+                                    <p style={{ fontSize: "14px", color: "var(--text-secondary)", maxWidth: "250px", margin: "8px auto 0 auto", lineHeight: "1.5" }}>
+                                        Please start an assigned **PICKING** task from the Task channel first to enable scan verification.
+                                    </p>
+                                    <button className="btn-secondary" style={{ marginTop: "20px" }} onClick={() => setActiveTab("TASK")}>
+                                        View Task Channel
+                                    </button>
                                 </div>
                             )}
                         </div>
-                    ) : (
-                        /* EMPTY / WAITING FOR ASSIGNMENTS */
-                        <div style={styles.emptyState}>
-                            <Activity size={48} color="var(--text-secondary)" style={{ animation: "pulse 2s infinite" }} />
-                            <h3 style={{ fontSize: "18px", fontWeight: "700", marginTop: "16px" }}>System Available</h3>
-                            <p style={{ fontSize: "14px", color: "var(--text-secondary)", maxWidth: "250px", margin: "8px auto 0 auto", lineHeight: "1.5" }}>
-                                Currently in standby mode. Real-time task triggers will stream automatically as managers dispatch them.
-                            </p>
-                            <button className="btn-secondary" style={{ marginTop: "20px" }} onClick={loadActiveTask}>
-                                <RefreshCw size={14} style={{ marginRight: "6px" }} /> Sync Task Registry
-                            </button>
-                        </div>
-                    )}
+                    </div>
+                )}
 
-                    {/* ALERTS AND NOTIFICATIONS FEED */}
-                    <div style={styles.feedCard}>
-                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", borderBottom: "1px solid var(--glass-border)", paddingBottom: "10px" }}>
-                            <span style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "14px", fontWeight: "700" }}>
-                                <Bell size={16} color="var(--accent-primary)" /> Alert Stream
-                            </span>
-                            <span style={{ fontSize: "11px", color: "var(--text-secondary)" }}>Last 20 events</span>
-                        </div>
-                        <div style={styles.notificationFeed}>
-                            {notifications.map((n) => (
-                                <div key={n.id} style={styles.feedItem}>
-                                    <div style={{ display: "flex", gap: "10px", alignItems: "flex-start" }}>
-                                        {n.type === "success" ? (
-                                            <Check size={16} color="#10b981" style={styles.feedIcon} />
-                                        ) : n.type === "warning" ? (
-                                            <AlertTriangle size={16} color="#f59e0b" style={styles.feedIcon} />
-                                        ) : n.type === "error" ? (
-                                            <AlertCircle size={16} color="#ef4444" style={styles.feedIcon} />
-                                        ) : (
-                                            <Package size={16} color="#3b82f6" style={styles.feedIcon} />
-                                        )}
-                                        <div>
-                                            <span style={{ fontSize: "13px", fontWeight: "600", color: "var(--text-primary)", display: "block" }}>{n.title}</span>
-                                            <p style={{ margin: "2px 0 0 0", fontSize: "12px", color: "var(--text-secondary)" }}>{n.message}</p>
-                                        </div>
-                                    </div>
-                                    <span style={styles.feedTime}>{n.time.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</span>
+                {/* 📋 TAB 3: STOCK TRANSFER */}
+                {activeTab === "TRANSFER" && (
+                    <div style={styles.tabContent} className="animate-fade-in">
+                        <div style={styles.mobileCard} className="glass-panel">
+                            <h4 style={styles.panelTitle}>
+                                <Shuffle size={16} color="var(--accent-secondary)" /> Stock Relocation Transfer
+                            </h4>
+                            
+                            <form onSubmit={handleVerifyTransfer} style={{ display: "flex", flexDirection: "column", gap: "16px", marginTop: "16px" }}>
+                                <div style={styles.notesBlock}>
+                                    <span style={{ fontSize: "11px", fontWeight: "700", color: "var(--text-secondary)" }}>RELOCATION PROCEDURE:</span>
+                                    <p style={{ margin: "4px 0 0 0", fontSize: "12px", color: "var(--text-secondary)", lineHeight: "1.5" }}>
+                                        Scan or input the unique **Inventory Item ID** and the destination **Target Storage Bin ID** to execute relocations in real-time.
+                                    </p>
                                 </div>
-                            ))}
+                                
+                                <div style={styles.formGroup}>
+                                    <label style={styles.formLabel}>Inventory Item ID (UUID)</label>
+                                    <input 
+                                        type="text" 
+                                        className="input-field"
+                                        placeholder="Scan or enter physical item UUID"
+                                        value={transferForm.sourceItemId}
+                                        onChange={(e) => setTransferForm({ ...transferForm, sourceItemId: e.target.value })}
+                                        required
+                                    />
+                                </div>
+
+                                <div style={styles.formGroup}>
+                                    <label style={styles.formLabel}>Target Storage Bin ID (UUID)</label>
+                                    <input 
+                                        type="text" 
+                                        className="input-field"
+                                        placeholder="Scan or enter target bin UUID"
+                                        value={transferForm.targetBinId}
+                                        onChange={(e) => setTransferForm({ ...transferForm, targetBinId: e.target.value })}
+                                        required
+                                    />
+                                </div>
+
+                                <div style={{ display: "grid", gridTemplateColumns: "100px 1fr", gap: "10px" }}>
+                                    <div style={styles.formGroup}>
+                                        <label style={styles.formLabel}>Qty Moved</label>
+                                        <input 
+                                            type="number" 
+                                            className="input-field"
+                                            value={transferForm.quantity}
+                                            onChange={(e) => setTransferForm({ ...transferForm, quantity: Number(e.target.value) })}
+                                            min="1"
+                                            required
+                                        />
+                                    </div>
+                                    <button 
+                                        type="submit" 
+                                        className="btn-primary" 
+                                        style={{ height: "42px", marginTop: "20px", display: "flex", alignItems: "center", justifyContent: "center", gap: "6px" }}
+                                        disabled={taskActionLoading}
+                                    >
+                                        <ArrowRight size={16} /> Execute Move
+                                    </button>
+                                </div>
+                            </form>
                         </div>
                     </div>
-                </div>
+                )}
+
+                {/* 📋 TAB 4: BARCODE HUB */}
+                {activeTab === "BARCODES" && (
+                    <div style={styles.tabContent} className="animate-fade-in">
+                        <div style={styles.mobileCard} className="glass-panel">
+                            <h4 style={styles.panelTitle}>
+                                <Barcode size={16} color="var(--accent-primary)" /> Barcode Generator Hub
+                            </h4>
+
+                            <div style={{ display: "flex", flexDirection: "column", gap: "16px", marginTop: "16px" }}>
+                                <div style={styles.formGroup}>
+                                    <label style={styles.formLabel}>Product SKU Code</label>
+                                    <div style={{ display: "flex", gap: "8px" }}>
+                                        <input 
+                                            type="text" 
+                                            className="input-field"
+                                            placeholder="Enter SKU (e.g. APP-IP17-256-BLK)"
+                                            value={barcodeSku}
+                                            onChange={(e) => setBarcodeSku(e.target.value)}
+                                        />
+                                        <button 
+                                            className="btn-primary" 
+                                            style={{ height: "42px", display: "flex", alignItems: "center", padding: "0 16px" }}
+                                            onClick={() => handleGenerateBarcode()}
+                                            disabled={barcodeLoading}
+                                        >
+                                            Generate
+                                        </button>
+                                    </div>
+                                </div>
+
+                                {barcodeLoading ? (
+                                    <div style={styles.barcodeWrapper}>
+                                        <div className="spinner"></div>
+                                        <span style={{ fontSize: "13px", color: "var(--text-secondary)", marginTop: "8px" }}>Generating label...</span>
+                                    </div>
+                                ) : barcodeUrl ? (
+                                    <div style={styles.barcodeWrapper} className="glass-panel animate-fade-in">
+                                        <span style={styles.barcodeLabelText}>SKU: {barcodeSku}</span>
+                                        <img src={barcodeUrl} alt={`Barcode ${barcodeSku}`} style={styles.barcodeImg} />
+                                        <div style={styles.barcodeActions}>
+                                            <button className="btn-secondary" style={styles.actionBtnIcon} onClick={handlePrintBarcode}>
+                                                <Printer size={16} /> Print Label
+                                            </button>
+                                            <a href={barcodeUrl} download={`barcode_${barcodeSku}.png`} style={{ textDecoration: "none" }}>
+                                                <button className="btn-primary" style={styles.actionBtnIcon}>
+                                                    <Download size={16} /> Save Image
+                                                </button>
+                                            </a>
+                                        </div>
+                                    </div>
+                                ) : null}
+
+                                {/* Quick lookup list */}
+                                {availableProducts.length > 0 && (
+                                    <div style={{ marginTop: "12px" }}>
+                                        <span style={{ fontSize: "12px", fontWeight: "700", color: "var(--text-secondary)", display: "block", marginBottom: "8px" }}>
+                                            QUICK SKU RETRIEVAL
+                                        </span>
+                                        <div style={styles.quickProductGrid}>
+                                            {availableProducts.map(p => (
+                                                <div 
+                                                    key={p.id} 
+                                                    style={styles.quickProductItem}
+                                                    onClick={() => {
+                                                        setBarcodeSku(p.sku);
+                                                        handleGenerateBarcode(p.sku);
+                                                    }}
+                                                >
+                                                    <div style={{ fontWeight: "700", fontSize: "13px" }}>{p.sku}</div>
+                                                    <div style={{ fontSize: "11px", color: "var(--text-secondary)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{p.name}</div>
+                                                </div>
+                                            ))}
+                                        </div>
+                                    </div>
+                                )}
+                            </div>
+                        </div>
+                    </div>
+                )}
+
             </div>
-            
+
+            {/* Bottom Mobile Tab Navigation Bar */}
+            <div style={styles.bottomNav}>
+                <button 
+                    style={{ ...styles.navTab, color: activeTab === "TASK" ? "var(--accent-primary)" : "var(--text-secondary)" }}
+                    onClick={() => setActiveTab("TASK")}
+                >
+                    <ClipboardList size={22} />
+                    <span style={styles.tabText}>Active Task</span>
+                </button>
+                
+                <button 
+                    style={{ ...styles.navTab, color: activeTab === "SCANNER" ? "var(--accent-primary)" : "var(--text-secondary)" }}
+                    onClick={() => setActiveTab("SCANNER")}
+                >
+                    <ScanLine size={22} />
+                    <span style={styles.tabText}>Scan Station</span>
+                </button>
+
+                <button 
+                    style={{ ...styles.navTab, color: activeTab === "TRANSFER" ? "var(--accent-primary)" : "var(--text-secondary)" }}
+                    onClick={() => setActiveTab("TRANSFER")}
+                >
+                    <Shuffle size={22} />
+                    <span style={styles.tabText}>Transfer</span>
+                </button>
+
+                <button 
+                    style={{ ...styles.navTab, color: activeTab === "BARCODES" ? "var(--accent-primary)" : "var(--text-secondary)" }}
+                    onClick={() => setActiveTab("BARCODES")}
+                >
+                    <Barcode size={22} />
+                    <span style={styles.tabText}>Barcodes</span>
+                </button>
+            </div>
+
             <Snackbar {...snackbar} onClose={() => setSnackbar({ ...snackbar, open: false })} />
         </div>
     );
 }
 
+// Styling system scoped for native mobile layout aesthetics
 const styles = {
-    consoleContainer: {
-        display: "flex",
-        justifyContent: "center",
-        alignItems: "flex-start",
-        padding: "16px",
-        minHeight: "calc(100vh - 110px)",
-        width: "100%",
-        boxSizing: "border-box"
-    },
-
-    mobileFrame: {
-        width: "100%",
-        maxWidth: "500px",
-        borderRadius: "24px",
-        overflow: "hidden",
+    appViewport: {
         display: "flex",
         flexDirection: "column",
-        background: "var(--bg-secondary)",
-        boxShadow: "0 15px 35px rgba(0, 0, 0, 0.4)",
-        border: "1px solid var(--glass-border)"
+        height: "calc(100vh - 100px)", // respect the header height
+        width: "100%",
+        background: "#090d16",
+        color: "#f8fafc",
+        position: "relative",
+        boxSizing: "border-box",
+        overflow: "hidden"
     },
 
-    mobileHeader: {
-        padding: "16px 20px",
+    topBar: {
+        height: "56px",
+        background: "rgba(15, 23, 42, 0.8)",
+        backdropFilter: "blur(12px)",
+        borderBottom: "1px solid rgba(255, 255, 255, 0.08)",
         display: "flex",
-        justifyContent: "space-between",
         alignItems: "center",
-        borderBottom: "1px solid var(--glass-border)",
-        background: "rgba(30, 41, 59, 0.5)",
+        justifyContent: "space-between",
+        padding: "0 16px",
+        flexShrink: 0
     },
 
-    headerText: {
-        fontWeight: "700",
-        fontSize: "16px",
+    topBarLeft: {
+        display: "flex",
+        alignItems: "center",
+        gap: "8px"
+    },
+
+    topBarTitle: {
+        fontWeight: "800",
+        fontSize: "15px",
         letterSpacing: "0.5px"
     },
 
-    sseBadge: {
+    topBarRight: {
+        display: "flex",
+        alignItems: "center",
+        gap: "10px"
+    },
+
+    soundToggle: {
+        background: "none",
+        border: "none",
+        cursor: "pointer",
+        padding: "6px",
+        display: "flex",
+        alignItems: "center"
+    },
+
+    statusBadge: {
         fontSize: "10px",
-        fontWeight: "800",
+        fontWeight: "900",
         padding: "2px 8px",
-        borderRadius: "12px",
+        borderRadius: "20px",
         border: "1px solid",
         letterSpacing: "0.5px"
     },
 
     refreshBtn: {
         background: "rgba(255, 255, 255, 0.05)",
-        border: "1px solid var(--glass-border)",
+        border: "1px solid rgba(255, 255, 255, 0.08)",
         borderRadius: "50%",
-        width: "30px",
-        height: "30px",
+        width: "28px",
+        height: "28px",
         display: "flex",
         alignItems: "center",
         justifyContent: "center",
         cursor: "pointer",
-        color: "var(--text-secondary)",
-        transition: "all 0.2s"
+        color: "#94a3b8"
     },
 
-    mobileBody: {
-        padding: "20px",
-        display: "flex",
-        flexDirection: "column",
-        gap: "20px",
+    mainScrollable: {
+        flex: 1,
         overflowY: "auto",
-        maxHeight: "calc(100vh - 200px)"
+        padding: "16px",
+        boxSizing: "border-box",
+        paddingBottom: "80px" // ensure bottom Nav doesn't block content
     },
 
-    centered: {
+    tabContent: {
         display: "flex",
         flexDirection: "column",
-        alignItems: "center",
-        justifyContent: "center",
-        padding: "40px 0"
+        gap: "16px",
+        maxWidth: "480px",
+        margin: "0 auto"
     },
 
-    emptyState: {
-        padding: "40px 20px",
-        textAlign: "center",
-        background: "rgba(255, 255, 255, 0.02)",
-        borderRadius: "16px",
-        border: "1px dashed var(--glass-border)"
-    },
-
-    taskCard: {
-        padding: "16px",
-        borderRadius: "16px",
-        background: "rgba(255, 255, 255, 0.03)",
-        border: "1px solid var(--glass-border)",
+    mobileCard: {
+        padding: "18px",
+        borderRadius: "20px",
+        background: "rgba(30, 41, 59, 0.65)",
+        border: "1px solid rgba(255, 255, 255, 0.08)",
         display: "flex",
-        flexDirection: "column"
+        flexDirection: "column",
+        boxShadow: "0 8px 32px rgba(0, 0, 0, 0.25)"
+    },
+
+    panelTitle: {
+        margin: 0,
+        fontSize: "15px",
+        fontWeight: "800",
+        color: "#f8fafc",
+        display: "flex",
+        alignItems: "center",
+        gap: "8px",
+        borderBottom: "1px solid rgba(255, 255, 255, 0.08)",
+        paddingBottom: "12px",
+        letterSpacing: "0.5px"
     },
 
     cardHeader: {
         display: "flex",
         justifyContent: "space-between",
         alignItems: "center",
-        borderBottom: "1px solid rgba(255, 255, 255, 0.05)",
-        paddingBottom: "10px"
+        borderBottom: "1px solid rgba(255, 255, 255, 0.06)",
+        paddingBottom: "10px",
+        marginBottom: "12px"
     },
 
     cardTitle: {
-        fontWeight: "700",
-        fontSize: "14px",
-        color: "var(--text-primary)"
+        fontWeight: "800",
+        fontSize: "14px"
     },
 
-    priorityBadge: {
-        fontSize: "11px",
-        fontWeight: "800",
+    priorityLabel: {
+        fontSize: "10px",
+        fontWeight: "900",
         padding: "2px 8px",
-        borderRadius: "10px",
+        borderRadius: "8px",
         border: "1px solid"
+    },
+
+    infoFields: {
+        display: "flex",
+        flexDirection: "column",
+        gap: "12px"
     },
 
     infoRow: {
@@ -688,12 +1088,12 @@ const styles = {
     },
 
     infoLabel: {
-        color: "var(--text-secondary)",
+        color: "#94a3b8",
         fontWeight: "500"
     },
 
     infoValue: {
-        color: "var(--text-primary)"
+        color: "#f8fafc"
     },
 
     infoValueMonospace: {
@@ -702,143 +1102,347 @@ const styles = {
         padding: "2px 6px",
         borderRadius: "4px",
         fontSize: "12px",
-        border: "1px solid var(--glass-border)"
+        border: "1px solid rgba(255, 255, 255, 0.08)"
     },
 
     infoValueHighlight: {
-        fontWeight: "600",
-        color: "#f59e0b",
-        background: "rgba(245, 158, 11, 0.1)",
+        fontWeight: "700",
+        color: "#fbbf24",
+        background: "rgba(245, 158, 11, 0.15)",
         padding: "2px 8px",
         borderRadius: "6px",
-        border: "1px solid rgba(245, 158, 11, 0.2)"
+        border: "1px solid rgba(245, 158, 11, 0.3)"
     },
 
     infoValueHighlightGreen: {
-        fontWeight: "600",
-        color: "#10b981",
-        background: "rgba(16, 185, 129, 0.1)",
+        fontWeight: "700",
+        color: "#34d399",
+        background: "rgba(16, 185, 129, 0.15)",
         padding: "2px 8px",
         borderRadius: "6px",
-        border: "1px solid rgba(16, 185, 129, 0.2)"
+        border: "1px solid rgba(16, 185, 129, 0.3)"
     },
 
     notesBlock: {
-        marginTop: "8px",
-        padding: "10px",
-        borderRadius: "8px",
-        background: "rgba(245, 158, 11, 0.05)",
-        border: "1px solid rgba(245, 158, 11, 0.1)"
+        padding: "10px 12px",
+        borderRadius: "10px",
+        background: "rgba(245, 158, 11, 0.06)",
+        border: "1px solid rgba(245, 158, 11, 0.15)"
     },
 
-    verifyCard: {
-        padding: "16px",
-        borderRadius: "16px",
-        background: "rgba(16, 185, 129, 0.02)",
-        border: "1px solid rgba(16, 185, 129, 0.15)",
-        display: "flex",
-        flexDirection: "column"
-    },
-
-    verifyHeading: {
-        margin: 0,
-        fontSize: "14px",
+    fullWidthBtn: {
+        width: "100%",
+        padding: "13px",
+        borderRadius: "12px",
         fontWeight: "700",
+        fontSize: "14px",
         display: "flex",
         alignItems: "center",
-        gap: "6px",
-        color: "#10b981",
-        borderBottom: "1px solid rgba(16, 185, 129, 0.1)",
-        paddingBottom: "10px"
+        justifyContent: "center",
+        gap: "8px",
+        cursor: "pointer",
+        transition: "transform 0.15s ease, opacity 0.15s"
     },
 
-    orderHelperBox: {
-        background: "rgba(255, 255, 255, 0.03)",
-        border: "1px solid var(--glass-border)",
-        borderRadius: "10px",
-        padding: "10px",
+    checklistFeed: {
         display: "flex",
         flexDirection: "column",
         gap: "8px",
-        maxHeight: "160px",
+        maxHeight: "220px",
         overflowY: "auto"
     },
 
-    orderHelperItem: {
-        padding: "8px",
-        borderRadius: "6px",
+    checklistItem: {
+        padding: "10px 12px",
+        borderRadius: "10px",
         border: "1px solid",
-        cursor: "pointer",
         transition: "all 0.2s"
+    },
+
+    standbyView: {
+        padding: "48px 16px",
+        textAlign: "center",
+        display: "flex",
+        flexDirection: "column",
+        alignItems: "center",
+        justifyContent: "center"
+    },
+
+    alertHeader: {
+        display: "flex",
+        justifyContent: "space-between",
+        alignItems: "center",
+        borderBottom: "1px solid rgba(255, 255, 255, 0.08)",
+        paddingBottom: "10px",
+        marginBottom: "10px"
+    },
+
+    alertFeed: {
+        display: "flex",
+        flexDirection: "column",
+        gap: "8px",
+        maxHeight: "150px",
+        overflowY: "auto"
+    },
+
+    alertFeedItem: {
+        display: "flex",
+        justifyContent: "space-between",
+        alignItems: "flex-start",
+        padding: "8px 10px",
+        background: "rgba(255, 255, 255, 0.02)",
+        borderRadius: "8px",
+        border: "1px solid rgba(255, 255, 255, 0.04)"
+    },
+
+    feedTime: {
+        fontSize: "9px",
+        color: "#64748b",
+        whiteSpace: "nowrap"
+    },
+
+    centeredLoader: {
+        display: "flex",
+        flexDirection: "column",
+        alignItems: "center",
+        justifyContent: "center",
+        padding: "60px 0"
+    },
+
+    scannerViewport: {
+        height: "200px",
+        borderRadius: "16px",
+        overflow: "hidden",
+        position: "relative",
+        background: "#020617",
+        border: "1px solid rgba(255, 255, 255, 0.1)",
+        boxShadow: "inset 0 4px 20px rgba(0,0,0,0.8)"
+    },
+
+    cameraVideo: {
+        width: "100%",
+        height: "100%",
+        objectFit: "cover"
+    },
+
+    scanTargetOverlay: {
+        position: "absolute",
+        top: 0,
+        left: 0,
+        width: "100%",
+        height: "100%",
+        display: "flex",
+        flexDirection: "column",
+        justifyContent: "center",
+        alignItems: "center",
+        pointerEvents: "none",
+        zIndex: 5
+    },
+
+    scanTargetBox: {
+        width: "220px",
+        height: "110px",
+        border: "2px solid #10b981",
+        borderRadius: "12px",
+        position: "relative",
+        background: "rgba(16, 185, 129, 0.05)",
+        boxShadow: "0 0 20px rgba(16, 185, 129, 0.3)"
+    },
+
+    laserLine: {
+        position: "absolute",
+        left: 0,
+        right: 0,
+        height: "2px",
+        background: "#ef4444",
+        boxShadow: "0 0 10px #ef4444",
+        animation: "scanner-laser 2s linear infinite"
+    },
+
+    scanInstructionText: {
+        color: "#10b981",
+        fontSize: "9px",
+        fontWeight: "900",
+        letterSpacing: "1px",
+        marginTop: "12px",
+        textShadow: "0 2px 4px rgba(0,0,0,0.8)"
+    },
+
+    simulatorOverlays: {
+        position: "absolute",
+        top: "10px",
+        left: "10px",
+        right: "10px",
+        display: "flex",
+        flexDirection: "column",
+        gap: "6px",
+        zIndex: 10
+    },
+
+    simScanBtn: {
+        width: "100%",
+        padding: "8px 10px",
+        borderRadius: "8px",
+        background: "rgba(59, 130, 246, 0.85)",
+        border: "1px solid rgba(255, 255, 255, 0.15)",
+        color: "#fff",
+        fontSize: "12px",
+        fontWeight: "700",
+        cursor: "pointer",
+        backdropFilter: "blur(4px)",
+        textAlign: "center"
+    },
+
+    targetHelperText: {
+        fontSize: "12px",
+        padding: "8px 12px",
+        background: "rgba(255, 255, 255, 0.03)",
+        borderRadius: "8px",
+        border: "1px solid rgba(255, 255, 255, 0.05)"
     },
 
     formGroup: {
         display: "flex",
         flexDirection: "column",
-        gap: "6px"
+        gap: "4px"
     },
 
     formLabel: {
-        fontSize: "12px",
-        color: "var(--text-secondary)",
-        fontWeight: "600"
+        fontSize: "11px",
+        color: "#94a3b8",
+        fontWeight: "700",
+        textTransform: "uppercase",
+        letterSpacing: "0.5px"
     },
 
-    feedCard: {
-        padding: "16px",
-        borderRadius: "16px",
-        background: "rgba(255, 255, 255, 0.01)",
-        border: "1px solid var(--glass-border)",
+    inputOkBadge: {
+        width: "42px",
+        height: "42px",
+        borderRadius: "10px",
+        background: "rgba(16, 185, 129, 0.15)",
+        border: "1px solid rgba(16, 185, 129, 0.3)",
+        color: "#34d399",
         display: "flex",
-        flexDirection: "column"
+        alignItems: "center",
+        justifyContent: "center",
+        flexShrink: 0
     },
 
-    notificationFeed: {
-        marginTop: "10px",
+    barcodeWrapper: {
         display: "flex",
         flexDirection: "column",
-        gap: "10px",
-        maxHeight: "150px",
-        overflowY: "auto",
-        paddingRight: "4px"
+        alignItems: "center",
+        padding: "20px",
+        borderRadius: "16px",
+        background: "rgba(0, 0, 0, 0.2)",
+        border: "1px solid rgba(255, 255, 255, 0.06)",
+        marginTop: "10px"
     },
 
-    feedItem: {
-        display: "flex",
-        justifyContent: "space-between",
-        alignItems: "flex-start",
-        padding: "8px",
-        background: "rgba(255, 255, 255, 0.02)",
+    barcodeLabelText: {
+        fontSize: "14px",
+        fontWeight: "800",
+        marginBottom: "12px",
+        letterSpacing: "0.5px"
+    },
+
+    barcodeImg: {
+        background: "#fff",
+        padding: "16px",
         borderRadius: "8px",
-        border: "1px solid rgba(255, 255, 255, 0.03)"
+        width: "240px",
+        height: "auto",
+        display: "block",
+        imageRendering: "pixelated"
     },
 
-    feedIcon: {
-        marginTop: "2px"
+    barcodeActions: {
+        display: "flex",
+        gap: "10px",
+        marginTop: "16px",
+        width: "100%"
     },
 
-    feedTime: {
+    actionBtnIcon: {
+        flex: 1,
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        gap: "6px",
+        padding: "8px 12px",
+        fontSize: "12px",
+        fontWeight: "700"
+    },
+
+    quickProductGrid: {
+        display: "grid",
+        gridTemplateColumns: "1fr 1fr",
+        gap: "8px"
+    },
+
+    quickProductItem: {
+        padding: "10px",
+        borderRadius: "10px",
+        background: "rgba(255,255,255,0.03)",
+        border: "1px solid rgba(255,255,255,0.05)",
+        cursor: "pointer",
+        transition: "all 0.15s"
+    },
+
+    bottomNav: {
+        height: "64px",
+        background: "rgba(15, 23, 42, 0.95)",
+        backdropFilter: "blur(16px)",
+        borderTop: "1px solid rgba(255, 255, 255, 0.08)",
+        position: "absolute",
+        bottom: 0,
+        left: 0,
+        right: 0,
+        display: "flex",
+        justifyContent: "space-around",
+        alignItems: "center",
+        zIndex: 100
+    },
+
+    navTab: {
+        background: "none",
+        border: "none",
+        cursor: "pointer",
+        display: "flex",
+        flexDirection: "column",
+        alignItems: "center",
+        gap: "4px",
+        flex: 1,
+        padding: "4px 0",
+        transition: "color 0.2s"
+    },
+
+    tabText: {
         fontSize: "10px",
-        color: "var(--text-secondary)"
+        fontWeight: "700",
+        letterSpacing: "0.3px"
     }
 };
 
-// Add spinner styling inject
+// Add laser animation keyframes programmatically
 if (typeof document !== 'undefined') {
     const style = document.createElement('style');
     style.innerHTML = `
-        .spinner {
-            width: 32px;
-            height: 32px;
-            border: 3px solid rgba(59, 130, 246, 0.2);
-            border-top-color: var(--accent-primary);
-            borderRadius: 50%;
-            animation: spin 1s linear infinite;
+        @keyframes scanner-laser {
+            0% { top: 0%; }
+            50% { top: 98%; }
+            100% { top: 0%; }
+        }
+        .animate-spin {
+            animation: spin 1.2s linear infinite;
+        }
+        @keyframes spin {
+            to { transform: rotate(360deg); }
         }
         @keyframes pulse {
-            0% { opacity: 0.6; transform: scale(1); }
-            50% { opacity: 1; transform: scale(1.05); }
-            100% { opacity: 0.6; transform: scale(1); }
+            0% { opacity: 0.5; transform: scale(1); }
+            50% { opacity: 1; transform: scale(1.06); }
+            100% { opacity: 0.5; transform: scale(1); }
         }
     `;
     document.head.appendChild(style);

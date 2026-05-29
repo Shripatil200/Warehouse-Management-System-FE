@@ -49,7 +49,7 @@ export default function Welcome() {
       <section style={styles.hero}>
         {/* Dynamic Background Elements */}
         <div style={styles.blob1} className="animate-float"></div>
-        <div style={styles.blob2} className="animate-float" style={{ ...styles.blob2, animationDelay: '2s' }}></div>
+        <div className="animate-float" style={{ ...styles.blob2, animationDelay: '2s' }}></div>
 
         <div style={styles.heroContent} className="animate-fade-in">
           <div style={styles.badge}>
@@ -146,15 +146,6 @@ export default function Welcome() {
                 <div style={{ display: 'flex', gap: '10px', marginTop: '10px' }}>
                   <button className="btn-secondary" style={{ flex: 1, padding: '8px' }} onClick={() => navigate("/login")}>Login</button>
                   <button className="btn-primary" style={{ flex: 1, padding: '8px' }} onClick={() => navigate("/create-warehouse")}>Setup</button>
-                </div>
-              </div>
-
-              <div style={styles.portalChoice}>
-                <h4 style={styles.portalTitle}>Consignment Supplier</h4>
-                <p style={styles.portalDesc}>For suppliers managing agreements, stock catalogs, and yield payments.</p>
-                <div style={{ display: 'flex', gap: '10px', marginTop: '10px' }}>
-                  <button className="btn-secondary" style={{ flex: 1, padding: '8px' }} onClick={() => navigate("/login")}>Login</button>
-                  <button className="btn-primary" style={{ flex: 1, padding: '8px', background: 'linear-gradient(135deg, #10b981 0%, #3b82f6 100%)' }} onClick={() => navigate("/supplier-register")}>Register</button>
                 </div>
               </div>
             </div>

@@ -6,12 +6,10 @@ import Snackbar from "../components/Snackbar";
 import PasswordInput from "../components/PasswordInput";
 import { emailPattern } from "../constants";
 import { login } from "../services/authService";
-import { loginSupplier } from "../services/supplierService";
 
 export default function Login() {
     const navigate = useNavigate();
 
-    const [loginType, setLoginType] = useState("STAFF");
     const [form, setForm] = useState({
         email: "",
         password: "",
@@ -78,7 +76,7 @@ export default function Login() {
 
         try {
             setLoading(true);
-            const res = loginType === "STAFF" ? await login(form) : await loginSupplier(form);
+            const res = await login(form);
 
             if (res?.token) {
                 showSnackbar("Login Successful!", "success");
@@ -98,7 +96,7 @@ export default function Login() {
         <div style={styles.container}>
             {/* Background elements */}
             <div style={styles.blob1} className="animate-float"></div>
-            <div style={styles.blob2} className="animate-float" style={{ ...styles.blob2, animationDelay: '2s' }}></div>
+            <div className="animate-float" style={{ ...styles.blob2, animationDelay: '2s' }}></div>
 
             <button 
                 style={styles.backBtn}
@@ -115,32 +113,7 @@ export default function Login() {
                 <h2 style={styles.title}>Welcome Back</h2>
                 <p style={styles.subtitle}>Enter your credentials to access your portal.</p>
 
-                <div style={styles.toggleContainer}>
-                    <button
-                        type="button"
-                        style={{
-                            ...styles.toggleBtn,
-                            background: loginType === "STAFF" ? "var(--accent-gradient)" : "transparent",
-                            color: loginType === "STAFF" ? "#fff" : "var(--text-secondary)",
-                            boxShadow: loginType === "STAFF" ? "0 4px 15px rgba(59, 130, 246, 0.3)" : "none",
-                        }}
-                        onClick={() => setLoginType("STAFF")}
-                    >
-                        Warehouse Staff
-                    </button>
-                    <button
-                        type="button"
-                        style={{
-                            ...styles.toggleBtn,
-                            background: loginType === "SUPPLIER" ? "var(--accent-gradient)" : "transparent",
-                            color: loginType === "SUPPLIER" ? "#fff" : "var(--text-secondary)",
-                            boxShadow: loginType === "SUPPLIER" ? "0 4px 15px rgba(59, 130, 246, 0.3)" : "none",
-                        }}
-                        onClick={() => setLoginType("SUPPLIER")}
-                    >
-                        Supplier
-                    </button>
-                </div>
+
 
                 <form onSubmit={handleSubmit} style={styles.form}>
                     <div style={styles.inputGroup}>
@@ -189,11 +162,7 @@ export default function Login() {
                 </form>
 
                 <div style={styles.footer}>
-                    {loginType === "STAFF" ? (
-                        <>Don't have an account? <Link to="/create-warehouse" style={styles.link}>Create Warehouse</Link></>
-                    ) : (
-                        <>Want to supply consignment? <Link to="/supplier-register" style={styles.link}>Register as Supplier</Link></>
-                    )}
+                    Don't have an account? <Link to="/create-warehouse" style={styles.link}>Create Warehouse</Link>
                 </div>
             </div>
 
