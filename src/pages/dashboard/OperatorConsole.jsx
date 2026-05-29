@@ -570,9 +570,22 @@ export default function OperatorConsole() {
                                                             <span style={{ fontWeight: "700", fontSize: "14px" }}>{item.productName}</span>
                                                             <span style={{ fontWeight: "bold", color: "var(--success)" }}>Qty: {item.quantity}</span>
                                                         </div>
-                                                        <div style={{ display: "flex", justifyContent: "space-between", marginTop: "4px", fontSize: "11px", color: "var(--text-secondary)" }}>
+                                                        <div style={{ display: "flex", justifyContent: "space-between", marginTop: "4px", fontSize: "11px", color: "var(--text-secondary)", alignItems: "center" }}>
                                                             <span>SKU: {item.sku}</span>
                                                             <span>Zone: RECEIVING -{">"} BULK</span>
+                                                        </div>
+                                                        <div style={{ display: "flex", justifyContent: "flex-end", marginTop: "8px" }}>
+                                                            <button 
+                                                                className="btn-secondary" 
+                                                                style={{ padding: "4px 8px", fontSize: "11px", display: "flex", alignItems: "center", gap: "4px", cursor: "pointer" }}
+                                                                onClick={() => {
+                                                                    setBarcodeSku(item.sku);
+                                                                    setActiveTab("BARCODES");
+                                                                    handleGenerateBarcode(item.sku);
+                                                                }}
+                                                            >
+                                                                <Barcode size={12} /> Print Barcode
+                                                            </button>
                                                         </div>
                                                     </div>
                                                 ))
