@@ -44,7 +44,6 @@ export default function OperatorConsole() {
     const [barcodeSku, setBarcodeSku] = useState("");
     const [barcodeUrl, setBarcodeUrl] = useState("");
     const [barcodeLoading, setBarcodeLoading] = useState(false);
-    const [availableProducts, setAvailableProducts] = useState([]);
     
     // Camera streaming state
     const videoRef = useRef(null);
@@ -57,7 +56,6 @@ export default function OperatorConsole() {
     useEffect(() => {
         loadActiveTask();
         connectSse();
-        loadAvailableProducts();
 
         return () => {
             if (esRef.current) {
@@ -76,15 +74,7 @@ export default function OperatorConsole() {
         }
     }, [activeTab]);
 
-    // Load active products for barcode generator list
-    const loadAvailableProducts = async () => {
-        try {
-            const res = await getProducts({ size: 10 });
-            setAvailableProducts(res.data?.content || []);
-        } catch (err) {
-            console.error("Failed to load products for barcode quick generator:", err);
-        }
-    };
+
 
     // Load active task and populate related data
     const loadActiveTask = async () => {
@@ -750,71 +740,7 @@ export default function OperatorConsole() {
                     </div>
                 )}
 
-                {/* 📋 TAB 3: STOCK TRANSFER */}
-                {activeTab === "TRANSFER" && (
-                    <div style={styles.tabContent} className="animate-fade-in">
-                        <div style={styles.mobileCard} className="glass-panel">
-                            <h4 style={styles.panelTitle}>
-                                <Shuffle size={16} color="var(--accent-secondary)" /> Stock Relocation Transfer
-                            </h4>
-                            
-                            <form onSubmit={handleVerifyTransfer} style={{ display: "flex", flexDirection: "column", gap: "16px", marginTop: "16px" }}>
-                                <div style={styles.notesBlock}>
-                                    <span style={{ fontSize: "11px", fontWeight: "700", color: "var(--text-secondary)" }}>RELOCATION PROCEDURE:</span>
-                                    <p style={{ margin: "4px 0 0 0", fontSize: "12px", color: "var(--text-secondary)", lineHeight: "1.5" }}>
-                                        Scan or input the unique **Inventory Item ID** and the destination **Target Storage Bin ID** to execute relocations in real-time.
-                                    </p>
-                                </div>
-                                
-                                <div style={styles.formGroup}>
-                                    <label style={styles.formLabel}>Inventory Item ID (UUID)</label>
-                                    <input 
-                                        type="text" 
-                                        className="input-field"
-                                        placeholder="Scan or enter physical item UUID"
-                                        value={transferForm.sourceItemId}
-                                        onChange={(e) => setTransferForm({ ...transferForm, sourceItemId: e.target.value })}
-                                        required
-                                    />
-                                </div>
 
-                                <div style={styles.formGroup}>
-                                    <label style={styles.formLabel}>Target Storage Bin ID (UUID)</label>
-                                    <input 
-                                        type="text" 
-                                        className="input-field"
-                                        placeholder="Scan or enter target bin UUID"
-                                        value={transferForm.targetBinId}
-                                        onChange={(e) => setTransferForm({ ...transferForm, targetBinId: e.target.value })}
-                                        required
-                                    />
-                                </div>
-
-                                <div style={{ display: "grid", gridTemplateColumns: "100px 1fr", gap: "10px" }}>
-                                    <div style={styles.formGroup}>
-                                        <label style={styles.formLabel}>Qty Moved</label>
-                                        <input 
-                                            type="number" 
-                                            className="input-field"
-                                            value={transferForm.quantity}
-                                            onChange={(e) => setTransferForm({ ...transferForm, quantity: Number(e.target.value) })}
-                                            min="1"
-                                            required
-                                        />
-                                    </div>
-                                    <button 
-                                        type="submit" 
-                                        className="btn-primary" 
-                                        style={{ height: "42px", marginTop: "20px", display: "flex", alignItems: "center", justifyContent: "center", gap: "6px" }}
-                                        disabled={taskActionLoading}
-                                    >
-                                        <ArrowRight size={16} /> Execute Move
-                                    </button>
-                                </div>
-                            </form>
-                        </div>
-                    </div>
-                )}
 
                 {/* 📋 TAB 4: BARCODE HUB */}
                 {activeTab === "BARCODES" && (
@@ -868,29 +794,7 @@ export default function OperatorConsole() {
                                     </div>
                                 ) : null}
 
-                                {/* Quick lookup list */}
-                                {availableProducts.length > 0 && (
-                                    <div style={{ marginTop: "12px" }}>
-                                        <span style={{ fontSize: "12px", fontWeight: "700", color: "var(--text-secondary)", display: "block", marginBottom: "8px" }}>
-                                            QUICK SKU RETRIEVAL
-                                        </span>
-                                        <div style={styles.quickProductGrid}>
-                                            {availableProducts.map(p => (
-                                                <div 
-                                                    key={p.id} 
-                                                    style={styles.quickProductItem}
-                                                    onClick={() => {
-                                                        setBarcodeSku(p.sku);
-                                                        handleGenerateBarcode(p.sku);
-                                                    }}
-                                                >
-                                                    <div style={{ fontWeight: "700", fontSize: "13px" }}>{p.sku}</div>
-                                                    <div style={{ fontSize: "11px", color: "var(--text-secondary)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{p.name}</div>
-                                                </div>
-                                            ))}
-                                        </div>
-                                    </div>
-                                )}
+
                             </div>
                         </div>
                     </div>
@@ -916,13 +820,7 @@ export default function OperatorConsole() {
                     <span style={styles.tabText}>Scan Station</span>
                 </button>
 
-                <button 
-                    style={{ ...styles.navTab, color: activeTab === "TRANSFER" ? "var(--accent-primary)" : "var(--text-secondary)" }}
-                    onClick={() => setActiveTab("TRANSFER")}
-                >
-                    <Shuffle size={22} />
-                    <span style={styles.tabText}>Transfer</span>
-                </button>
+
 
                 <button 
                     style={{ ...styles.navTab, color: activeTab === "BARCODES" ? "var(--accent-primary)" : "var(--text-secondary)" }}

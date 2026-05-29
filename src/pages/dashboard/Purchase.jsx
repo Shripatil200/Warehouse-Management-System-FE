@@ -1,41 +1,87 @@
 import React, { useEffect, useState } from "react";
-import { Truck, Search, Filter, ClipboardList, Plus, Trash2 } from "lucide-react";
+import { Truck, Search, Filter, ClipboardList, Plus, Trash2, Edit2 } from "lucide-react";
 import { getPurchaseOrders, createPurchaseOrder } from "../../services/purchaseOrderService";
+import { getAllSuppliers, createSupplier, updateSupplier, deactivateSupplier } from "../../services/supplierService";
+import { getCategories, getProducts } from "../../services/inventoryService";
 
 const Purchase = () => {
+    const [activeTab, setActiveTab] = useState("ORDERS");
+    
+    // Purchase Orders State
     const [purchaseOrders, setPurchaseOrders] = useState([]);
     const [loading, setLoading] = useState(false);
     const [search, setSearch] = useState("");
     const [statusFilter, setStatusFilter] = useState("");
-
     const [showModal, setShowModal] = useState(false);
     const [poForm, setPoForm] = useState({
         supplierId: "",
         items: [{ sku: "", quantity: 1, unitCost: 0 }]
     });
+    const [poCategoryFilter, setPoCategoryFilter] = useState("");
+
+    // Suppliers State
+    const [suppliers, setSuppliers] = useState([]);
+    const [supplierSearch, setSupplierSearch] = useState("");
+    const [showSupplierModal, setShowSupplierModal] = useState(false);
+    const [editingSupplierId, setEditingSupplierId] = useState(null);
+    const [supplierForm, setSupplierForm] = useState({
+        name: "",
+        email: "",
+        contactNumber: "",
+        companyName: "",
+        gstNumber: "",
+        address: "",
+        website: "",
+        categoryIds: []
+    });
+
+    // Categories
+    const [categories, setCategories] = useState([]);
+
+    // Products catalog
+    const [products, setProducts] = useState([]);
 
     const warehouseId = JSON.parse(localStorage.getItem("user") || "{}").warehouseId;
 
     useEffect(() => {
         loadData();
-    }, [statusFilter]);
+    }, [activeTab, statusFilter]);
 
     const loadData = async () => {
         setLoading(true);
         try {
-            const res = await getPurchaseOrders(statusFilter || undefined);
-            setPurchaseOrders(res.data || []);
+            const [catRes, prodRes] = await Promise.all([
+                getCategories({ size: 100 }),
+                getProducts({ size: 1000 })
+            ]);
+            setCategories(catRes.data?.content || []);
+            setProducts(prodRes.data?.content || []);
+
+            if (activeTab === "ORDERS") {
+                const [poRes, supRes] = await Promise.all([
+                    getPurchaseOrders(statusFilter || undefined),
+                    getAllSuppliers({ size: 100 })
+                ]);
+                setPurchaseOrders(poRes.data || []);
+                setSuppliers(supRes.data?.content || []);
+            } else if (activeTab === "SUPPLIERS") {
+                const supRes = await getAllSuppliers({ size: 100 });
+                setSuppliers(supRes.data?.content || []);
+            }
         } catch (err) {
-            console.error("Failed to load purchase orders", err);
+            console.error("Failed to load purchase data", err);
         } finally {
             setLoading(false);
         }
     };
 
+    // PO handlers
     const handleCreatePO = async () => {
         try {
-            if (!poForm.supplierId) return alert("Supplier ID is required");
-            if (poForm.items.some(i => !i.sku || i.quantity < 1 || i.unitCost <= 0)) return alert("Invalid items data. Ensure SKU, Qty, and Cost are set.");
+            if (!poForm.supplierId) return alert("Supplier is required");
+            if (poForm.items.some(i => !i.sku || i.quantity < 1 || i.unitCost <= 0)) {
+                return alert("Invalid items data. Ensure SKU, Qty, and Cost are set.");
+            }
 
             await createPurchaseOrder({
                 supplierId: poForm.supplierId,
@@ -44,6 +90,7 @@ const Purchase = () => {
             });
             setShowModal(false);
             setPoForm({ supplierId: "", items: [{ sku: "", quantity: 1, unitCost: 0 }] });
+            setPoCategoryFilter("");
             loadData();
         } catch (err) {
             alert(err.response?.data?.message || "Failed to create purchase order");
@@ -58,6 +105,65 @@ const Purchase = () => {
         setPoForm({ ...poForm, items: newItems });
     };
 
+    const updateProductSelection = (idx, sku) => {
+        const newItems = [...poForm.items];
+        newItems[idx].sku = sku;
+        const matchedProduct = products.find(p => p.sku === sku);
+        if (matchedProduct) {
+            newItems[idx].unitCost = matchedProduct.costPrice || 0;
+        }
+        setPoForm({ ...poForm, items: newItems });
+    };
+
+    // Supplier handlers
+    const handleCreateSupplier = async () => {
+        try {
+            if (!supplierForm.name || !supplierForm.email || !supplierForm.contactNumber || !supplierForm.companyName) {
+                return alert("Required fields: Contact Person (Name), Email, Phone, Company Name");
+            }
+            if (!/^[0-9]{10}$/.test(supplierForm.contactNumber)) {
+                return alert("Contact number must be exactly 10 digits");
+            }
+
+            if (editingSupplierId) {
+                await updateSupplier(editingSupplierId, supplierForm);
+                setEditingSupplierId(null);
+            } else {
+                await createSupplier(supplierForm);
+            }
+            setShowSupplierModal(false);
+            setSupplierForm({ name: "", email: "", contactNumber: "", companyName: "", gstNumber: "", address: "", website: "", categoryIds: [] });
+            loadData();
+        } catch (err) {
+            alert(err.response?.data?.message || "Failed to save supplier");
+        }
+    };
+
+    const handleDeactivateSupplier = async (id) => {
+        if (!window.confirm("Are you sure you want to deactivate this supplier?")) return;
+        try {
+            await deactivateSupplier(id);
+            loadData();
+        } catch (err) {
+            alert("Failed to deactivate supplier");
+        }
+    };
+
+    const openEditSupplier = (sup) => {
+        setSupplierForm({
+            name: sup.name,
+            email: sup.email,
+            contactNumber: sup.contactNumber,
+            companyName: sup.companyName,
+            gstNumber: sup.gstNumber || "",
+            address: sup.address || "",
+            website: sup.website || "",
+            categoryIds: sup.categoryIds || []
+        });
+        setEditingSupplierId(sup.id);
+        setShowSupplierModal(true);
+    };
+
     const getStatusStyle = (status) => {
         switch (status) {
             case "PLACED": return { background: "rgba(59, 130, 246, 0.1)", color: "#3b82f6" };
@@ -70,120 +176,326 @@ const Purchase = () => {
 
     const filteredPOs = purchaseOrders.filter((po) =>
         po.id.toLowerCase().includes(search.toLowerCase()) ||
-        (po.supplierId && po.supplierId.toLowerCase().includes(search.toLowerCase()))
+        (po.supplierName && po.supplierName.toLowerCase().includes(search.toLowerCase()))
+    );
+
+    const filteredSuppliers = suppliers.filter((s) =>
+        s.companyName.toLowerCase().includes(supplierSearch.toLowerCase()) ||
+        s.name.toLowerCase().includes(supplierSearch.toLowerCase()) ||
+        s.id.toLowerCase().includes(supplierSearch.toLowerCase())
     );
 
     return (
         <div className="animate-fade-in" style={styles.container}>
             <div style={styles.header}>
                 <div>
-                    <h1 style={styles.title}>Purchase Orders</h1>
-                    <p style={styles.subtitle}>Manage inbound stock and supplier expectations.</p>
+                    <h1 style={styles.title}>Purchasing & Suppliers</h1>
+                    <p style={styles.subtitle}>Manage inbound stock, purchase orders, and supplier relationships.</p>
                 </div>
-                <button className="btn-primary" style={styles.addBtn} onClick={() => setShowModal(true)}>
-                    <Plus size={18} /> Create PO
-                </button>
-            </div>
-
-            <div className="glass-panel" style={styles.mainCard}>
-                <div style={styles.toolbar}>
-                    <div style={styles.searchWrapper}>
-                        <Search size={18} color="var(--text-secondary)" style={styles.searchIcon} />
-                        <input
-                            className="input-field"
-                            placeholder="Search by PO ID or Supplier..."
-                            value={search}
-                            onChange={(e) => setSearch(e.target.value)}
-                            style={styles.searchInput}
-                        />
-                    </div>
-
-                    <div style={styles.filterWrapper}>
-                        <Filter size={18} color="var(--text-secondary)" style={styles.filterIcon} />
-                        <select
-                            className="input-field"
-                            value={statusFilter}
-                            onChange={(e) => setStatusFilter(e.target.value)}
-                            style={styles.filterSelect}
-                        >
-                            <option value="">All Statuses</option>
-                            <option value="PLACED">PLACED</option>
-                            <option value="PARTIAL">PARTIAL</option>
-                            <option value="RECEIVED">RECEIVED</option>
-                            <option value="CANCELLED">CANCELLED</option>
-                        </select>
-                    </div>
-                </div>
-
-                <div style={styles.tableWrapper}>
-                    {loading ? (
-                        <div style={{ textAlign: 'center', padding: '40px', color: 'var(--text-secondary)' }}>Loading purchase orders...</div>
-                    ) : (
-                        <table style={styles.table}>
-                            <thead>
-                                <tr>
-                                    <th style={styles.th}>PO ID</th>
-                                    <th style={styles.th}>Date</th>
-                                    <th style={styles.th}>Supplier</th>
-                                    <th style={styles.th}>Expected Items</th>
-                                    <th style={styles.th}>Status</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {filteredPOs.length === 0 ? (
-                                    <tr>
-                                        <td colSpan="5" style={styles.emptyState}>No inbound purchase orders found.</td>
-                                    </tr>
-                                ) : (
-                                    filteredPOs.map((po) => (
-                                        <tr key={po.id} style={styles.tr}>
-                                            <td style={styles.td}>
-                                                <span style={styles.idBadge}>{po.id.substring(0, 8).toUpperCase()}...</span>
-                                            </td>
-                                            <td style={styles.td}>
-                                                {new Date(po.createdAt || Date.now()).toLocaleDateString()}
-                                            </td>
-                                            <td style={styles.td}>
-                                                <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontWeight: '500' }}>
-                                                    <Truck size={14} color="var(--text-secondary)" />
-                                                    <span>{po.supplierId || "Unknown Supplier"}</span>
-                                                </div>
-                                            </td>
-                                            <td style={styles.td}>
-                                                <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                                                    <ClipboardList size={14} color="var(--text-secondary)" />
-                                                    <span>{po.items?.length || 0} unique SKUs</span>
-                                                </div>
-                                            </td>
-                                            <td style={styles.td}>
-                                                <span style={{ ...styles.statusBadge, ...getStatusStyle(po.status) }}>
-                                                    {po.status}
-                                                </span>
-                                            </td>
-                                        </tr>
-                                    ))
-                                )}
-                            </tbody>
-                        </table>
+                <div style={{ display: 'flex', gap: '12px' }}>
+                    {activeTab === "SUPPLIERS" && (
+                        <button className="btn-primary" style={styles.addBtn} onClick={() => {
+                            setSupplierForm({ name: "", email: "", contactNumber: "", companyName: "", gstNumber: "", address: "", website: "", categoryIds: [] });
+                            setEditingSupplierId(null);
+                            setShowSupplierModal(true);
+                        }}>
+                            <Plus size={18} /> New Supplier
+                        </button>
+                    )}
+                    {activeTab === "ORDERS" && (
+                        <button className="btn-primary" style={styles.addBtn} onClick={() => {
+                            setPoCategoryFilter("");
+                            setShowModal(true);
+                        }}>
+                            <Plus size={18} /> Create PO
+                        </button>
                     )}
                 </div>
             </div>
 
+            {/* Tabs */}
+            <div style={styles.tabs}>
+                <button
+                    style={{
+                        ...styles.tab,
+                        background: activeTab === "ORDERS" ? "rgba(59, 130, 246, 0.15)" : "transparent",
+                        color: activeTab === "ORDERS" ? "var(--accent-primary)" : "var(--text-secondary)",
+                        borderBottom: activeTab === "ORDERS" ? "2px solid var(--accent-primary)" : "2px solid transparent"
+                    }}
+                    onClick={() => { setActiveTab("ORDERS"); setSearch(""); }}
+                >
+                    <ClipboardList size={16} /> Purchase Orders
+                </button>
+                <button
+                    style={{
+                        ...styles.tab,
+                        background: activeTab === "SUPPLIERS" ? "rgba(59, 130, 246, 0.15)" : "transparent",
+                        color: activeTab === "SUPPLIERS" ? "var(--accent-primary)" : "var(--text-secondary)",
+                        borderBottom: activeTab === "SUPPLIERS" ? "2px solid var(--accent-primary)" : "2px solid transparent"
+                    }}
+                    onClick={() => { setActiveTab("SUPPLIERS"); setSupplierSearch(""); }}
+                >
+                    <Truck size={16} /> Supplier Registry
+                </button>
+            </div>
+
+            {/* TAB CONTENT: ORDERS */}
+            {activeTab === "ORDERS" && (
+                <div className="glass-panel" style={styles.mainCard}>
+                    <div style={styles.toolbar}>
+                        <div style={styles.searchWrapper}>
+                            <Search size={18} color="var(--text-secondary)" style={styles.searchIcon} />
+                            <input
+                                className="input-field"
+                                placeholder="Search by PO ID or Supplier..."
+                                value={search}
+                                onChange={(e) => setSearch(e.target.value)}
+                                style={styles.searchInput}
+                            />
+                        </div>
+
+                        <div style={styles.filterWrapper}>
+                            <Filter size={18} color="var(--text-secondary)" style={styles.filterIcon} />
+                            <select
+                                className="input-field"
+                                value={statusFilter}
+                                onChange={(e) => setStatusFilter(e.target.value)}
+                                style={styles.filterSelect}
+                            >
+                                <option value="">All Statuses</option>
+                                <option value="PLACED">PLACED</option>
+                                <option value="PARTIAL">PARTIAL</option>
+                                <option value="RECEIVED">RECEIVED</option>
+                                <option value="CANCELLED">CANCELLED</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div style={styles.tableWrapper}>
+                        {loading ? (
+                            <div style={{ textAlign: 'center', padding: '40px', color: 'var(--text-secondary)' }}>Loading purchase orders...</div>
+                        ) : (
+                            <table style={styles.table}>
+                                <thead>
+                                    <tr>
+                                        <th style={styles.th}>PO ID</th>
+                                        <th style={styles.th}>Date</th>
+                                        <th style={styles.th}>Supplier</th>
+                                        <th style={styles.th}>Expected Items</th>
+                                        <th style={styles.th}>Status</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {filteredPOs.length === 0 ? (
+                                        <tr>
+                                            <td colSpan="5" style={styles.emptyState}>No inbound purchase orders found.</td>
+                                        </tr>
+                                    ) : (
+                                        filteredPOs.map((po) => {
+                                            return (
+                                                <tr key={po.id} style={styles.tr}>
+                                                    <td style={styles.td}>
+                                                        <span style={styles.idBadge}>{po.id.substring(0, 8).toUpperCase()}...</span>
+                                                    </td>
+                                                    <td style={styles.td}>
+                                                        {new Date(po.createdAt || Date.now()).toLocaleDateString()}
+                                                    </td>
+                                                    <td style={styles.td}>
+                                                        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontWeight: '500' }}>
+                                                            <Truck size={14} color="var(--text-secondary)" />
+                                                            <span>{po.supplierName || "Unknown Supplier"}</span>
+                                                        </div>
+                                                    </td>
+                                                    <td style={styles.td}>
+                                                        <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                                                            <ClipboardList size={14} color="var(--text-secondary)" />
+                                                            <span>{po.items?.length || 0} unique SKUs</span>
+                                                        </div>
+                                                    </td>
+                                                    <td style={styles.td}>
+                                                        <span style={{ ...styles.statusBadge, ...getStatusStyle(po.status) }}>
+                                                            {po.status}
+                                                        </span>
+                                                    </td>
+                                                </tr>
+                                            );
+                                        })
+                                    )}
+                                </tbody>
+                            </table>
+                        )}
+                    </div>
+                </div>
+            )}
+
+            {/* TAB CONTENT: SUPPLIERS */}
+            {activeTab === "SUPPLIERS" && (
+                <div className="glass-panel" style={styles.mainCard}>
+                    <div style={styles.toolbar}>
+                        <div style={styles.searchWrapper}>
+                            <Search size={18} color="var(--text-secondary)" style={styles.searchIcon} />
+                            <input
+                                className="input-field"
+                                placeholder="Search suppliers by name, company, or ID..."
+                                value={supplierSearch}
+                                onChange={(e) => setSupplierSearch(e.target.value)}
+                                style={styles.searchInput}
+                            />
+                        </div>
+                    </div>
+
+                    <div style={styles.tableWrapper}>
+                        {loading ? (
+                            <div style={{ textAlign: 'center', padding: '40px', color: 'var(--text-secondary)' }}>Loading suppliers...</div>
+                        ) : (
+                            <table style={styles.table}>
+                                <thead>
+                                    <tr>
+                                        <th style={styles.th}>ID</th>
+                                        <th style={styles.th}>Company Name</th>
+                                        <th style={styles.th}>Contact Person</th>
+                                        <th style={styles.th}>Contact Details</th>
+                                        <th style={styles.th}>GST Number</th>
+                                        <th style={styles.th}>Product Categories</th>
+                                        <th style={styles.th}>Status</th>
+                                        <th style={{ ...styles.th, textAlign: 'right' }}>Actions</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {filteredSuppliers.length === 0 ? (
+                                        <tr>
+                                            <td colSpan="8" style={styles.emptyState}>No supplier records found.</td>
+                                        </tr>
+                                    ) : (
+                                        filteredSuppliers.map((sup) => (
+                                            <tr key={sup.id} style={styles.tr}>
+                                                <td style={styles.td}>
+                                                    <span style={styles.idBadge} title={sup.id}>{sup.id.substring(0, 8).toUpperCase()}...</span>
+                                                </td>
+                                                <td style={{ ...styles.td, fontWeight: '600' }}>
+                                                    {sup.companyName}
+                                                </td>
+                                                <td style={styles.td}>
+                                                    {sup.name}
+                                                </td>
+                                                <td style={styles.td}>
+                                                    <div style={{ display: 'flex', flexDirection: 'column' }}>
+                                                        <span style={{ fontWeight: '500' }}>{sup.contactNumber}</span>
+                                                        <span style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>{sup.email}</span>
+                                                    </div>
+                                                </td>
+                                                <td style={styles.td}>
+                                                    {sup.gstNumber || '-'}
+                                                </td>
+                                                <td style={styles.td}>
+                                                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px' }}>
+                                                        {sup.categoryNames && sup.categoryNames.length > 0 ? (
+                                                            sup.categoryNames.map(name => (
+                                                                <span key={name} style={styles.catBadge}>{name}</span>
+                                                            ))
+                                                        ) : (
+                                                            <span style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>None</span>
+                                                        )}
+                                                    </div>
+                                                </td>
+                                                <td style={styles.td}>
+                                                    <span style={{ 
+                                                        ...styles.statusBadge, 
+                                                        background: sup.status === "ACTIVE" ? "rgba(16, 185, 129, 0.1)" : "rgba(239, 68, 68, 0.1)", 
+                                                        color: sup.status === "ACTIVE" ? "#10b981" : "#ef4444" 
+                                                    }}>
+                                                        {sup.status}
+                                                    </span>
+                                                </td>
+                                                <td style={{ ...styles.td, textAlign: 'right' }}>
+                                                    <div style={{ display: 'flex', gap: '8px', justifyContent: 'flex-end' }}>
+                                                        <button style={styles.iconBtn} onClick={() => openEditSupplier(sup)}><Edit2 size={16} color="var(--text-secondary)" /></button>
+                                                        {sup.status !== "DEACTIVATED" && sup.status !== "INACTIVE" && (
+                                                            <button style={styles.iconBtn} onClick={() => handleDeactivateSupplier(sup.id)}><Trash2 size={16} color="var(--error)" /></button>
+                                                        )}
+                                                    </div>
+                                                </td>
+                                            </tr>
+                                        ))
+                                    )}
+                                </tbody>
+                            </table>
+                        )}
+                    </div>
+                </div>
+            )}
+
+            {/* CREATE/EDIT PO MODAL */}
             {showModal && (
                 <div style={styles.overlay}>
-                    <div className="glass-panel animate-fade-in" style={{ ...styles.modal, maxWidth: '600px' }}>
+                    <div className="glass-panel animate-fade-in" style={{ ...styles.modal, maxWidth: '600px', maxHeight: '90vh', overflowY: 'auto' }}>
                         <h3 style={{ marginBottom: '20px' }}>Create Purchase Order</h3>
                         <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
                             <div>
-                                <label style={styles.label}>Supplier ID</label>
-                                <input className="input-field" placeholder="e.g. SUP-8821" value={poForm.supplierId} onChange={e => setPoForm({ ...poForm, supplierId: e.target.value })} />
+                                <label style={styles.label}>Filter Suppliers by Product Category</label>
+                                <select 
+                                    className="input-field" 
+                                    style={{ appearance: 'none', marginBottom: '10px' }}
+                                    value={poCategoryFilter} 
+                                    onChange={e => setPoCategoryFilter(e.target.value)}
+                                >
+                                    <option value="">All Categories</option>
+                                    {categories.map(c => (
+                                        <option key={c.id} value={c.id}>{c.name}</option>
+                                    ))}
+                                </select>
+                            </div>
+
+                            <div>
+                                <label style={styles.label}>Supplier</label>
+                                <select 
+                                    className="input-field" 
+                                    style={{ appearance: 'none' }}
+                                    value={poForm.supplierId} 
+                                    onChange={e => setPoForm({ ...poForm, supplierId: e.target.value })}
+                                >
+                                    <option value="">Select Supplier</option>
+                                    {suppliers
+                                        .filter(s => s.status === "ACTIVE")
+                                        .filter(s => !poCategoryFilter || s.categoryIds.includes(poCategoryFilter))
+                                        .map(s => (
+                                            <option key={s.id} value={s.id}>
+                                                {s.companyName} ({s.id.substring(0, 8).toUpperCase()}...)
+                                            </option>
+                                        ))
+                                    }
+                                </select>
+                                {suppliers.filter(s => s.status === "ACTIVE").length === 0 ? (
+                                    <p style={{ fontSize: '12px', color: '#ef4444', marginTop: '6px' }}>
+                                        No active suppliers found. Please add a supplier in the "Supplier Registry" tab first.
+                                    </p>
+                                ) : poCategoryFilter && suppliers.filter(s => s.status === "ACTIVE" && s.categoryIds.includes(poCategoryFilter)).length === 0 ? (
+                                    <p style={{ fontSize: '12px', color: '#ef4444', marginTop: '6px' }}>
+                                        No active suppliers provide this category. Clear or change the filter to see other suppliers.
+                                    </p>
+                                ) : null}
                             </div>
 
                             <div>
                                 <label style={styles.label}>Expected Line Items</label>
                                 {poForm.items.map((item, idx) => (
                                     <div key={idx} style={{ display: 'flex', gap: '10px', marginBottom: '10px' }}>
-                                        <input className="input-field" placeholder="Product SKU" style={{ flex: 2 }} value={item.sku} onChange={e => updateItem(idx, 'sku', e.target.value)} />
+                                        <select 
+                                            className="input-field" 
+                                            style={{ flex: 2, appearance: 'none' }}
+                                            value={item.sku} 
+                                            onChange={e => updateProductSelection(idx, e.target.value)}
+                                        >
+                                            <option value="">Select Product (SKU)</option>
+                                            {products
+                                                .filter(p => !poCategoryFilter || p.categoryId === poCategoryFilter)
+                                                .map(p => (
+                                                    <option key={p.sku} value={p.sku}>
+                                                        {p.name} ({p.sku})
+                                                    </option>
+                                                ))
+                                            }
+                                        </select>
                                         <input type="number" className="input-field" placeholder="Qty" min="1" style={{ flex: 1 }} value={item.quantity} onChange={e => updateItem(idx, 'quantity', parseInt(e.target.value))} />
                                         <input type="number" className="input-field" placeholder="Unit Cost (₹)" min="0.01" step="0.01" style={{ flex: 1.5 }} value={item.unitCost} onChange={e => updateItem(idx, 'unitCost', parseFloat(e.target.value))} />
                                         <button className="btn-secondary" style={{ padding: '10px' }} onClick={() => removeItem(idx)}><Trash2 size={16} color="#ef4444" /></button>
@@ -196,7 +508,76 @@ const Purchase = () => {
                         </div>
                         <div style={{ display: 'flex', gap: '10px', marginTop: '24px', justifyContent: 'flex-end' }}>
                             <button className="btn-secondary" onClick={() => setShowModal(false)}>Cancel</button>
-                            <button className="btn-primary" onClick={handleCreatePO}>Submit PO</button>
+                            <button className="btn-primary" disabled={suppliers.filter(s => s.status === "ACTIVE").length === 0} onClick={handleCreatePO}>Submit PO</button>
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {/* CREATE/EDIT SUPPLIER MODAL */}
+            {showSupplierModal && (
+                <div style={styles.overlay}>
+                    <div className="glass-panel animate-fade-in" style={{ ...styles.modal, maxWidth: '600px', maxHeight: '90vh', overflowY: 'auto' }}>
+                        <h3 style={{ marginBottom: '20px' }}>{editingSupplierId ? "Edit Supplier Details" : "Add New Supplier"}</h3>
+                        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px' }}>
+                            <div style={{ gridColumn: 'span 2' }}>
+                                <label style={styles.label}>Company Name *</label>
+                                <input className="input-field" value={supplierForm.companyName} onChange={e => setSupplierForm({ ...supplierForm, companyName: e.target.value })} />
+                            </div>
+                            <div>
+                                <label style={styles.label}>Contact Person Name *</label>
+                                <input className="input-field" value={supplierForm.name} onChange={e => setSupplierForm({ ...supplierForm, name: e.target.value })} />
+                            </div>
+                            <div>
+                                <label style={styles.label}>Contact Phone (10 digits) *</label>
+                                <input className="input-field" placeholder="e.g. 9876543210" value={supplierForm.contactNumber} onChange={e => setSupplierForm({ ...supplierForm, contactNumber: e.target.value })} />
+                            </div>
+                            <div style={{ gridColumn: 'span 2' }}>
+                                <label style={styles.label}>Email Address *</label>
+                                <input type="email" className="input-field" placeholder="e.g. contact@company.com" value={supplierForm.email} onChange={e => setSupplierForm({ ...supplierForm, email: e.target.value })} />
+                            </div>
+                            <div>
+                                <label style={styles.label}>GST Number</label>
+                                <input className="input-field" placeholder="e.g. 27AAPFU0939F1ZV" value={supplierForm.gstNumber} onChange={e => setSupplierForm({ ...supplierForm, gstNumber: e.target.value })} />
+                            </div>
+                            <div>
+                                <label style={styles.label}>Website</label>
+                                <input className="input-field" placeholder="e.g. https://company.com" value={supplierForm.website} onChange={e => setSupplierForm({ ...supplierForm, website: e.target.value })} />
+                            </div>
+                            <div style={{ gridColumn: 'span 2' }}>
+                                <label style={styles.label}>Provides Categories</label>
+                                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px', background: 'rgba(255,255,255,0.02)', padding: '12px', borderRadius: '8px', border: '1px solid var(--glass-border)' }}>
+                                    {categories.map(c => (
+                                        <label key={c.id} style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', fontSize: '13px' }}>
+                                            <input 
+                                                type="checkbox" 
+                                                checked={supplierForm.categoryIds.includes(c.id)} 
+                                                onChange={e => {
+                                                    const ids = e.target.checked 
+                                                        ? [...supplierForm.categoryIds, c.id]
+                                                        : supplierForm.categoryIds.filter(id => id !== c.id);
+                                                    setSupplierForm({ ...supplierForm, categoryIds: ids });
+                                                }}
+                                            />
+                                            {c.name}
+                                        </label>
+                                    ))}
+                                </div>
+                            </div>
+                            <div style={{ gridColumn: 'span 2' }}>
+                                <label style={styles.label}>Address</label>
+                                <textarea 
+                                    className="input-field" 
+                                    style={{ height: '80px', padding: '10px', resize: 'vertical' }} 
+                                    placeholder="Company office or warehouse address..."
+                                    value={supplierForm.address} 
+                                    onChange={e => setSupplierForm({ ...supplierForm, address: e.target.value })}
+                                />
+                            </div>
+                        </div>
+                        <div style={{ display: 'flex', gap: '10px', marginTop: '24px', justifyContent: 'flex-end' }}>
+                            <button className="btn-secondary" onClick={() => setShowSupplierModal(false)}>Cancel</button>
+                            <button className="btn-primary" onClick={handleCreateSupplier}>{editingSupplierId ? "Update Details" : "Create Supplier"}</button>
                         </div>
                     </div>
                 </div>
@@ -211,6 +592,9 @@ const styles = {
     title: { fontSize: "28px", fontWeight: "700", marginBottom: "4px" },
     subtitle: { color: "var(--text-secondary)", fontSize: "15px" },
     addBtn: { display: "flex", alignItems: "center", gap: "8px", padding: "10px 20px" },
+
+    tabs: { display: "flex", overflowX: "auto", borderBottom: "1px solid var(--glass-border)", gap: "8px" },
+    tab: { display: "flex", alignItems: "center", gap: "8px", padding: "14px 24px", border: "none", cursor: "pointer", fontSize: "14px", fontWeight: "600", whiteSpace: "nowrap", transition: "all 0.2s", borderRadius: "8px 8px 0 0" },
 
     mainCard: { padding: "0", display: "flex", flexDirection: "column" },
     toolbar: { display: "flex", gap: "16px", flexWrap: "wrap", padding: "20px" },
@@ -229,12 +613,14 @@ const styles = {
 
     idBadge: { background: "rgba(255,255,255,0.05)", padding: "4px 8px", borderRadius: "6px", fontFamily: "monospace", fontSize: "13px", border: "1px solid var(--glass-border)" },
     statusBadge: { padding: "4px 10px", borderRadius: "12px", fontSize: "12px", fontWeight: "600", display: "inline-flex" },
+    catBadge: { background: "rgba(59, 130, 246, 0.1)", color: "#60a5fa", padding: "4px 10px", borderRadius: "12px", fontSize: "12px", fontWeight: "600" },
 
     emptyState: { padding: "40px", textAlign: "center", color: "var(--text-secondary)", fontStyle: "italic" },
 
     overlay: { position: "fixed", inset: 0, background: "rgba(15, 23, 42, 0.8)", backdropFilter: "blur(4px)", display: "flex", justifyContent: "center", alignItems: "center", zIndex: 2000 },
     modal: { padding: "32px", width: "100%" },
-    label: { fontSize: "13px", color: "var(--text-secondary)", marginBottom: "6px", display: "block" }
+    label: { fontSize: "13px", color: "var(--text-secondary)", marginBottom: "6px", display: "block" },
+    iconBtn: { background: "none", border: "none", cursor: "pointer", padding: "4px", display: "flex", alignItems: "center", justifyContent: "center", borderRadius: "4px", transition: "background 0.2s" }
 };
 
 export default Purchase;

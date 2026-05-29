@@ -59,14 +59,14 @@ const Inventory = () => {
         }
     }, [activeTab]);
 
-    useEffect(() => { loadData(); }, [activeTab, page]);
+    useEffect(() => { loadData(); }, [activeTab, page, search]);
 
     const loadData = async () => {
         setLoading(true);
         try {
             if (activeTab === "PRODUCTS" || activeTab === "CATEGORIES") {
                 const [prodRes, catRes, layoutRes] = await Promise.all([
-                    getProducts({ page, size: 10 }),
+                    getProducts({ page, size: 10, search }),
                     getCategories({ size: 100 }),
                     getWarehouseLayout()
                 ]);
@@ -230,7 +230,7 @@ const Inventory = () => {
                     <div style={styles.toolbar}>
                         <div style={styles.searchWrapper}>
                             <Search size={18} color="var(--text-secondary)" style={styles.searchIcon} />
-                            <input className="input-field" placeholder="Search catalog..." value={search} onChange={(e) => setSearch(e.target.value)} style={styles.searchInput} />
+                            <input className="input-field" placeholder="Search catalog..." value={search} onChange={(e) => { setSearch(e.target.value); setPage(0); }} style={styles.searchInput} />
                         </div>
                     </div>
                     <div style={styles.tableWrapper}>
@@ -246,8 +246,8 @@ const Inventory = () => {
                             </thead>
                             <tbody>
                                 {loading ? <tr><td colSpan="5" style={styles.emptyState}>Loading products...</td></tr> :
-                                 products.filter(p => p.name.toLowerCase().includes(search.toLowerCase()) || p.sku.toLowerCase().includes(search.toLowerCase())).map(p => (
-                                    <tr key={p.id} style={styles.tr}>
+                                 products.map(p => (
+                                     <tr key={p.id} style={styles.tr}>
                                         <td style={styles.td}><span style={styles.skuBadge}>{p.sku}</span></td>
                                         <td style={{...styles.td, fontWeight: '500'}}>{p.name}</td>
                                         <td style={{...styles.td, color:'var(--success)', fontWeight:'600'}}>₹{p.sellingPrice}</td>

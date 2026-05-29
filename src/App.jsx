@@ -8,6 +8,7 @@ import ResetPassword from "./pages/ResetPassword";
 
 import PrivateRoute from "./routes/PrivateRoute";
 import DashboardLayout from "./layouts/DashboardLayout";
+import DashboardIndex from "./routes/DashboardIndex";
 
 // Dashboard Pages
 import Analysis from "./pages/dashboard/Analysis";
@@ -43,19 +44,19 @@ function App() {
           }
         >
           {/* Default page */}
-          <Route index element={<Analysis />} />
+          <Route index element={<DashboardIndex />} />
 
           {/* Sidebar Pages */}
-          <Route path="analysis" element={<Analysis />} />
-          <Route path="warehouse" element={<Warehouse />} />
-          <Route path="users" element={<Users />} />
-          <Route path="inventory" element={<Inventory />} />
-          <Route path="orders" element={<Orders />} />
-          <Route path="purchase" element={<Purchase />} />
-          <Route path="consignments" element={<Consignments />} />
-          <Route path="tasks" element={<Tasks />} />
-          <Route path="reports" element={<Reports />} />
-          <Route path="operator-console" element={<OperatorConsole />} />
+          <Route path="analysis" element={<PrivateRoute allowedRoles={["ADMIN", "MANAGER", "EMPLOYEE"]}><Analysis /></PrivateRoute>} />
+          <Route path="warehouse" element={<PrivateRoute allowedRoles={["ADMIN", "MANAGER", "EMPLOYEE"]}><Warehouse /></PrivateRoute>} />
+          <Route path="users" element={<PrivateRoute allowedRoles={["ADMIN", "MANAGER", "EMPLOYEE"]}><Users /></PrivateRoute>} />
+          <Route path="inventory" element={<PrivateRoute allowedRoles={["ADMIN", "MANAGER", "EMPLOYEE"]}><Inventory /></PrivateRoute>} />
+          <Route path="orders" element={<PrivateRoute allowedRoles={["ADMIN", "MANAGER", "EMPLOYEE"]}><Orders /></PrivateRoute>} />
+          <Route path="purchase" element={<PrivateRoute allowedRoles={["ADMIN", "MANAGER", "EMPLOYEE"]}><Purchase /></PrivateRoute>} />
+          <Route path="consignments" element={<PrivateRoute allowedRoles={["ADMIN", "MANAGER", "EMPLOYEE"]}><Consignments /></PrivateRoute>} />
+          <Route path="tasks" element={<PrivateRoute allowedRoles={["ADMIN", "MANAGER", "EMPLOYEE"]}><Tasks /></PrivateRoute>} />
+          <Route path="reports" element={<PrivateRoute allowedRoles={["ADMIN", "MANAGER", "EMPLOYEE"]}><Reports /></PrivateRoute>} />
+          <Route path="operator-console" element={<PrivateRoute allowedRoles={["OPERATOR"]}><OperatorConsole /></PrivateRoute>} />
         </Route>
 
       </Routes>
