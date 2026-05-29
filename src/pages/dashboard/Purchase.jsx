@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
-import { Truck, Search, Filter, ClipboardList, Plus, Trash2, Edit2 } from "lucide-react";
-import { getPurchaseOrders, createPurchaseOrder } from "../../services/purchaseOrderService";
+import { Truck, Search, Filter, ClipboardList, Plus, Trash2, Edit2, Eye } from "lucide-react";
+import { getPurchaseOrders, createPurchaseOrder, markPoAsArrived } from "../../services/purchaseOrderService";
 import { getAllSuppliers, createSupplier, updateSupplier, deactivateSupplier } from "../../services/supplierService";
 import { getCategories, getProducts } from "../../services/inventoryService";
 
@@ -18,6 +18,7 @@ const Purchase = () => {
         items: [{ sku: "", quantity: 1, unitCost: 0 }]
     });
     const [poCategoryFilter, setPoCategoryFilter] = useState("");
+    const [selectedPo, setSelectedPo] = useState(null);
 
     // Suppliers State
     const [suppliers, setSuppliers] = useState([]);
@@ -115,6 +116,17 @@ const Purchase = () => {
         setPoForm({ ...poForm, items: newItems });
     };
 
+    const handleMarkArrived = async (id) => {
+        if (!window.confirm("Are you sure this shipment has arrived at the receiving dock?")) return;
+        try {
+            await markPoAsArrived(id);
+            setSelectedPo(null);
+            loadData();
+        } catch (err) {
+            alert(err.response?.data?.message || "Failed to mark purchase order as arrived");
+        }
+    };
+
     // Supplier handlers
     const handleCreateSupplier = async () => {
         try {
@@ -166,8 +178,9 @@ const Purchase = () => {
 
     const getStatusStyle = (status) => {
         switch (status) {
-            case "PLACED": return { background: "rgba(59, 130, 246, 0.1)", color: "#3b82f6" };
-            case "PARTIAL": return { background: "rgba(245, 158, 11, 0.1)", color: "#f59e0b" };
+            case "PENDING": return { background: "rgba(59, 130, 246, 0.1)", color: "#3b82f6" };
+            case "SHIPPED": return { background: "rgba(139, 92, 246, 0.1)", color: "#8b5cf6" };
+            case "PARTIALLY_RECEIVED": return { background: "rgba(245, 158, 11, 0.1)", color: "#f59e0b" };
             case "RECEIVED": return { background: "rgba(16, 185, 129, 0.1)", color: "#10b981" };
             case "CANCELLED": return { background: "rgba(239, 68, 68, 0.1)", color: "#ef4444" };
             default: return { background: "rgba(255, 255, 255, 0.05)", color: "var(--text-secondary)" };
@@ -263,8 +276,9 @@ const Purchase = () => {
                                 style={styles.filterSelect}
                             >
                                 <option value="">All Statuses</option>
-                                <option value="PLACED">PLACED</option>
-                                <option value="PARTIAL">PARTIAL</option>
+                                <option value="PENDING">PENDING</option>
+                                <option value="SHIPPED">SHIPPED</option>
+                                <option value="PARTIALLY_RECEIVED">PARTIALLY RECEIVED</option>
                                 <option value="RECEIVED">RECEIVED</option>
                                 <option value="CANCELLED">CANCELLED</option>
                             </select>
@@ -283,12 +297,13 @@ const Purchase = () => {
                                         <th style={styles.th}>Supplier</th>
                                         <th style={styles.th}>Expected Items</th>
                                         <th style={styles.th}>Status</th>
+                                        <th style={{ ...styles.th, textAlign: 'right' }}>Actions</th>
                                     </tr>
                                 </thead>
                                 <tbody>
                                     {filteredPOs.length === 0 ? (
                                         <tr>
-                                            <td colSpan="5" style={styles.emptyState}>No inbound purchase orders found.</td>
+                                            <td colSpan="6" style={styles.emptyState}>No inbound purchase orders found.</td>
                                         </tr>
                                     ) : (
                                         filteredPOs.map((po) => {
@@ -316,6 +331,15 @@ const Purchase = () => {
                                                         <span style={{ ...styles.statusBadge, ...getStatusStyle(po.status) }}>
                                                             {po.status}
                                                         </span>
+                                                    </td>
+                                                    <td style={{ ...styles.td, textAlign: 'right' }}>
+                                                        <button 
+                                                            style={styles.iconBtn} 
+                                                            title="View details" 
+                                                            onClick={() => setSelectedPo(po)}
+                                                        >
+                                                            <Eye size={16} color="var(--accent-primary)" />
+                                                        </button>
                                                     </td>
                                                 </tr>
                                             );
@@ -578,6 +602,82 @@ const Purchase = () => {
                         <div style={{ display: 'flex', gap: '10px', marginTop: '24px', justifyContent: 'flex-end' }}>
                             <button className="btn-secondary" onClick={() => setShowSupplierModal(false)}>Cancel</button>
                             <button className="btn-primary" onClick={handleCreateSupplier}>{editingSupplierId ? "Update Details" : "Create Supplier"}</button>
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {/* VIEW PO DETAILS MODAL */}
+            {selectedPo && (
+                <div style={styles.overlay}>
+                    <div className="glass-panel animate-fade-in" style={{ ...styles.modal, maxWidth: '700px', maxHeight: '90vh', overflowY: 'auto' }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px', borderBottom: '1px solid var(--glass-border)', paddingBottom: '12px' }}>
+                            <h3 style={{ margin: 0 }}>Purchase Order Details</h3>
+                            <span style={{ ...styles.statusBadge, ...getStatusStyle(selectedPo.status) }}>{selectedPo.status}</span>
+                        </div>
+                        
+                        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px', marginBottom: '24px' }}>
+                            <div>
+                                <span style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>PO ID</span>
+                                <p style={{ fontWeight: '600', fontFamily: 'monospace', margin: '4px 0 0 0', wordBreak: 'break-all' }}>{selectedPo.id}</p>
+                            </div>
+                            <div>
+                                <span style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>Supplier</span>
+                                <p style={{ fontWeight: '600', margin: '4px 0 0 0' }}>{selectedPo.supplierName}</p>
+                            </div>
+                            <div>
+                                <span style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>Order Date</span>
+                                <p style={{ fontWeight: '600', margin: '4px 0 0 0' }}>{new Date(selectedPo.orderDate || selectedPo.createdAt || Date.now()).toLocaleString()}</p>
+                            </div>
+                            <div>
+                                <span style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>Expected Delivery</span>
+                                <p style={{ fontWeight: '600', margin: '4px 0 0 0' }}>{new Date(selectedPo.expectedDate || Date.now()).toLocaleDateString()}</p>
+                            </div>
+                        </div>
+
+                        <h4 style={{ marginBottom: '12px' }}>Expected Line Items</h4>
+                        <div style={{ overflowX: 'auto', border: '1px solid var(--glass-border)', borderRadius: '8px', marginBottom: '24px' }}>
+                            <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left' }}>
+                                <thead>
+                                    <tr style={{ background: 'rgba(255,255,255,0.02)', borderBottom: '1px solid var(--glass-border)' }}>
+                                        <th style={{ padding: '10px 14px', fontSize: '12px', color: 'var(--text-secondary)' }}>SKU</th>
+                                        <th style={{ padding: '10px 14px', fontSize: '12px', color: 'var(--text-secondary)' }}>Product Name</th>
+                                        <th style={{ padding: '10px 14px', fontSize: '12px', color: 'var(--text-secondary)', textAlign: 'right' }}>Expected Qty</th>
+                                        <th style={{ padding: '10px 14px', fontSize: '12px', color: 'var(--text-secondary)', textAlign: 'right' }}>Unit Cost</th>
+                                        <th style={{ padding: '10px 14px', fontSize: '12px', color: 'var(--text-secondary)', textAlign: 'right' }}>Total</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {selectedPo.items && selectedPo.items.map((item, idx) => (
+                                        <tr key={idx} style={{ borderBottom: idx < selectedPo.items.length - 1 ? '1px solid rgba(255,255,255,0.03)' : 'none' }}>
+                                            <td style={{ padding: '12px 14px' }}><span style={styles.idBadge}>{item.sku}</span></td>
+                                            <td style={{ padding: '12px 14px', fontWeight: '500' }}>{item.productName}</td>
+                                            <td style={{ padding: '12px 14px', textAlign: 'right' }}>{item.quantity}</td>
+                                            <td style={{ padding: '12px 14px', textAlign: 'right', color: 'var(--success)' }}>₹{item.unitCost?.toLocaleString()}</td>
+                                            <td style={{ padding: '12px 14px', textAlign: 'right', fontWeight: '600' }}>₹{item.lineTotal?.toLocaleString() || (item.unitCost * item.quantity).toLocaleString()}</td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                        </div>
+
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                            <div>
+                                <span style={{ fontSize: '13px', color: 'var(--text-secondary)' }}>Total Order Value</span>
+                                <h3 style={{ margin: '4px 0 0 0', color: 'var(--accent-primary)', fontSize: '20px', fontWeight: '700' }}>₹{selectedPo.totalOrderValue?.toLocaleString()}</h3>
+                            </div>
+                            <div style={{ display: 'flex', gap: '10px' }}>
+                                {selectedPo.status === "PENDING" && (
+                                    <button 
+                                        className="btn-primary" 
+                                        onClick={() => handleMarkArrived(selectedPo.id)}
+                                        style={{ background: '#10b981', borderColor: 'transparent' }}
+                                    >
+                                        Mark Arrived
+                                    </button>
+                                )}
+                                <button className="btn-secondary" onClick={() => setSelectedPo(null)}>Close</button>
+                            </div>
                         </div>
                     </div>
                 </div>

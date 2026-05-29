@@ -53,7 +53,7 @@ export default function Users() {
                 size: 15,
             });
             setUsers(res?.content || []);
-            setTotalPages(res?.totalPages || 0);
+            setTotalPages(res?.page?.totalPages !== undefined ? res.page.totalPages : (res?.totalPages || 0));
         } finally {
             setLoading(false);
         }

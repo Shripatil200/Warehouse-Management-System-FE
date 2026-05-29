@@ -71,7 +71,7 @@ const Inventory = () => {
                     getWarehouseLayout()
                 ]);
                 setProducts(prodRes.data?.content || []);
-                setTotalPages(prodRes.data?.totalPages || 1);
+                setTotalPages(prodRes.data?.page?.totalPages !== undefined ? prodRes.data.page.totalPages : (prodRes.data?.totalPages || 1));
                 setCategories(catRes.data?.content || []);
                 setZones(layoutRes?.zones || []);
             } else if (activeTab === "SUMMARY") {
@@ -264,11 +264,11 @@ const Inventory = () => {
                             </tbody>
                         </table>
                     </div>
-                    {totalPages > 1 && (
+                    {!loading && products.length > 0 && (
                         <div style={{display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '16px 20px', borderTop: '1px solid var(--glass-border)'}}>
                             <button className="btn-secondary" style={{padding: '6px 12px', fontSize: '13px'}} disabled={page === 0} onClick={() => setPage(page - 1)}>Previous</button>
-                            <span style={{color: 'var(--text-secondary)', fontSize: '13px', fontWeight: '500'}}>Page {page + 1} of {totalPages}</span>
-                            <button className="btn-secondary" style={{padding: '6px 12px', fontSize: '13px'}} disabled={page >= totalPages - 1} onClick={() => setPage(page + 1)}>Next</button>
+                            <span style={{color: 'var(--text-secondary)', fontSize: '13px', fontWeight: '500'}}>Page {page + 1} of {Math.max(1, totalPages)}</span>
+                            <button className="btn-secondary" style={{padding: '6px 12px', fontSize: '13px'}} disabled={page + 1 >= totalPages} onClick={() => setPage(page + 1)}>Next</button>
                         </div>
                     )}
                 </div>

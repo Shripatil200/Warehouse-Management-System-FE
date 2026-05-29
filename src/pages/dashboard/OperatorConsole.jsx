@@ -6,6 +6,7 @@ import {
 } from "lucide-react";
 import { startTask, completeTask, getCurrentTask } from "../../services/taskService";
 import { getOrderById, verifyAndPack } from "../../services/orderService";
+import { getPurchaseOrderById } from "../../services/purchaseOrderService";
 import { transferStock, getProducts } from "../../services/inventoryService";
 import { getProductBarcodeUrl } from "../../services/barcodeService";
 import Snackbar from "../../components/Snackbar";
@@ -85,9 +86,11 @@ export default function OperatorConsole() {
                 setCurrentTask(res.data);
                 addNotification("Active Task Found", `Restored task ${res.data.type} from server.`, "success");
                 
-                // If it's a picking task and has an associated order, fetch details
+                // Fetch details based on task type
                 if (res.data.type === "PICKING" && res.data.sourceOrderId) {
                     fetchOrder(res.data.sourceOrderId);
+                } else if (res.data.type === "PUTAWAY" && res.data.sourcePurchaseOrderId) {
+                    fetchPurchaseOrder(res.data.sourcePurchaseOrderId);
                 }
             } else {
                 setCurrentTask(null);
@@ -116,6 +119,16 @@ export default function OperatorConsole() {
         } catch (err) {
             console.error("Failed to load order items:", err);
             showSnackbar("Failed to load order picking directions", "error");
+        }
+    };
+
+    const fetchPurchaseOrder = async (poId) => {
+        try {
+            const res = await getPurchaseOrderById(poId);
+            setOrderDetails(res.data);
+        } catch (err) {
+            console.error("Failed to load purchase order items:", err);
+            showSnackbar("Failed to load purchase order details", "error");
         }
     };
 
@@ -154,6 +167,8 @@ export default function OperatorConsole() {
                     
                     if (task.type === "PICKING" && task.sourceOrderId) {
                         fetchOrder(task.sourceOrderId);
+                    } else if (task.type === "PUTAWAY" && task.sourcePurchaseOrderId) {
+                        fetchPurchaseOrder(task.sourcePurchaseOrderId);
                     }
                 } catch (err) {
                     console.error("Error parsing assigned task:", err);
@@ -533,29 +548,55 @@ export default function OperatorConsole() {
                                 {currentTask.status === "IN_PROGRESS" && orderDetails && (
                                     <div style={styles.mobileCard} className="glass-panel">
                                         <div style={styles.cardHeader}>
-                                            <span style={styles.cardTitle}>Fulfillment Checklist</span>
-                                            <span style={{ fontSize: "12px", color: "var(--text-secondary)" }}>{orderDetails.orderNumber}</span>
+                                            <span style={styles.cardTitle}>
+                                                {currentTask.type === "PUTAWAY" ? "Putaway Checklist" : "Fulfillment Checklist"}
+                                            </span>
+                                            <span style={{ fontSize: "12px", color: "var(--text-secondary)" }}>
+                                                {currentTask.type === "PUTAWAY" ? `PO ID: ${orderDetails.id?.substring(0, 8).toUpperCase() || ""}` : orderDetails.orderNumber}
+                                            </span>
                                         </div>
                                         <div style={styles.checklistFeed}>
-                                            {orderDetails.items?.map((item) => (
-                                                <div 
-                                                    key={item.inventoryItemId} 
-                                                    style={{ 
-                                                        ...styles.checklistItem, 
-                                                        borderColor: pickForm.selectedItemId === item.inventoryItemId ? "var(--accent-primary)" : "var(--glass-border)",
-                                                        background: pickForm.selectedItemId === item.inventoryItemId ? "rgba(59, 130, 246, 0.08)" : "transparent"
-                                                    }}
-                                                >
-                                                    <div style={{ display: "flex", justifyContent: "space-between" }}>
-                                                        <span style={{ fontWeight: "700", fontSize: "14px" }}>{item.productName}</span>
-                                                        <span style={{ fontWeight: "bold", color: "var(--accent-primary)" }}>Qty: {item.quantity}</span>
+                                            {currentTask.type === "PUTAWAY" ? (
+                                                orderDetails.items?.map((item) => (
+                                                    <div 
+                                                        key={item.sku} 
+                                                        style={{ 
+                                                            ...styles.checklistItem, 
+                                                            borderColor: "var(--glass-border)",
+                                                            background: "transparent"
+                                                        }}
+                                                    >
+                                                        <div style={{ display: "flex", justifyContent: "space-between" }}>
+                                                            <span style={{ fontWeight: "700", fontSize: "14px" }}>{item.productName}</span>
+                                                            <span style={{ fontWeight: "bold", color: "var(--success)" }}>Qty: {item.quantity}</span>
+                                                        </div>
+                                                        <div style={{ display: "flex", justifyContent: "space-between", marginTop: "4px", fontSize: "11px", color: "var(--text-secondary)" }}>
+                                                            <span>SKU: {item.sku}</span>
+                                                            <span>Zone: RECEIVING -{">"} BULK</span>
+                                                        </div>
                                                     </div>
-                                                    <div style={{ display: "flex", justifyContent: "space-between", marginTop: "4px", fontSize: "11px", color: "var(--text-secondary)" }}>
-                                                        <span>SKU: {item.sku}</span>
-                                                        <span>Bin: {item.binCode}</span>
+                                                ))
+                                            ) : (
+                                                orderDetails.items?.map((item) => (
+                                                    <div 
+                                                        key={item.inventoryItemId} 
+                                                        style={{ 
+                                                            ...styles.checklistItem, 
+                                                            borderColor: pickForm.selectedItemId === item.inventoryItemId ? "var(--accent-primary)" : "var(--glass-border)",
+                                                            background: pickForm.selectedItemId === item.inventoryItemId ? "rgba(59, 130, 246, 0.08)" : "transparent"
+                                                        }}
+                                                    >
+                                                        <div style={{ display: "flex", justifyContent: "space-between" }}>
+                                                            <span style={{ fontWeight: "700", fontSize: "14px" }}>{item.productName}</span>
+                                                            <span style={{ fontWeight: "bold", color: "var(--accent-primary)" }}>Qty: {item.quantity}</span>
+                                                        </div>
+                                                        <div style={{ display: "flex", justifyContent: "space-between", marginTop: "4px", fontSize: "11px", color: "var(--text-secondary)" }}>
+                                                            <span>SKU: {item.sku}</span>
+                                                            <span>Bin: {item.binCode}</span>
+                                                        </div>
                                                     </div>
-                                                </div>
-                                            ))}
+                                                ))
+                                            )}
                                         </div>
                                     </div>
                                 )}
@@ -723,6 +764,21 @@ export default function OperatorConsole() {
                                             </button>
                                         </div>
                                     </form>
+                                </div>
+                            ) : currentTask && currentTask.type === "PUTAWAY" && currentTask.status === "IN_PROGRESS" ? (
+                                <div style={styles.standbyView}>
+                                    <Barcode size={48} color="var(--accent-primary)" />
+                                    <h3 style={{ fontSize: "18px", fontWeight: "700", marginTop: "16px" }}>Putaway Labeling & Relocation</h3>
+                                    <p style={{ fontSize: "14px", color: "var(--text-secondary)", maxWidth: "320px", margin: "8px auto 0 auto", lineHeight: "1.6", textAlign: "left" }}>
+                                        1. Navigate to the **Barcode Hub** tab.<br/>
+                                        2. Enter the SKU code for each product from the checklist, generate and print their barcodes.<br/>
+                                        3. Stick the barcode labels on the products at the Receiving Dock.<br/>
+                                        4. Relocate the labeled stock from the **Receiving** zone to the **Bulk/Picking** zones.<br/>
+                                        5. Go back to the **Task** tab and click **Complete Task** to register the stock receipt.
+                                    </p>
+                                    <button className="btn-secondary" style={{ marginTop: "24px" }} onClick={() => setActiveTab("BARCODES")}>
+                                        Open Barcode Hub
+                                    </button>
                                 </div>
                             ) : (
                                 <div style={styles.standbyView}>

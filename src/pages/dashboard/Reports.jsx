@@ -114,7 +114,7 @@ export default function Reports() {
                 size: 15
             });
             setAudits(res.data?.content || []);
-            setTotalPages(res.data?.totalPages || 1);
+            setTotalPages(res.data?.page?.totalPages !== undefined ? res.data.page.totalPages : (res.data?.totalPages || 1));
         } catch (err) {
             console.error(err);
         } finally {
