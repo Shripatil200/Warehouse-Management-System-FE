@@ -93,6 +93,7 @@ export default function Users() {
             email: "",
             contactNumber: "",
             role: "OPERATOR",
+            specialty: "",
         });
     };
 
@@ -102,6 +103,7 @@ export default function Users() {
             email: u.email || "",
             contactNumber: u.contactNumber || "",
             role: u.role || "OPERATOR",
+            specialty: u.specialty || "",
         });
         setEditingUser(u);
         setShowModal(true);
@@ -114,33 +116,54 @@ export default function Users() {
 
     const copyId = (id) => navigator.clipboard.writeText(id);
 
+    const fields = [
+        { label: "Name", type: "text", value: formData.name, onChange: (v) => setFormData({ ...formData, name: v }) },
+        { label: "Email", type: "email", value: formData.email, onChange: (v) => setFormData({ ...formData, email: v }) },
+        {
+            label: "Contact Number", type: "text", value: formData.contactNumber, onChange: (v) => {
+                const cleaned = v.replace(/\D/g, "").slice(0, 10);
+                setFormData({ ...formData, contactNumber: cleaned });
+            }
+        },
+        {
+            label: "Role", type: "custom", render: () => (
+                <select
+                    className="input-field"
+                    value={formData.role}
+                    onChange={(e) => setFormData({ ...formData, role: e.target.value })}
+                    style={{ width: "100%", padding: "12px", background: "var(--bg-primary)" }}
+                >
+                    <option value="OPERATOR">OPERATOR</option>
+                    <option value="MANAGER">MANAGER</option>
+                    <option value="ADMIN">ADMIN</option>
+                </select>
+            )
+        },
+    ];
+
+    if (formData.role === "OPERATOR") {
+        fields.push({
+            label: "Specialty", type: "custom", render: () => (
+                <select
+                    className="input-field"
+                    value={formData.specialty || ""}
+                    onChange={(e) => setFormData({ ...formData, specialty: e.target.value || null })}
+                    style={{ width: "100%", padding: "12px", background: "var(--bg-primary)" }}
+                >
+                    <option value="">General (All tasks)</option>
+                    <option value="PICKING">PICKING</option>
+                    <option value="PACKING">PACKING</option>
+                    <option value="PUTAWAY">PUTAWAY</option>
+                    <option value="RELOCATION">RELOCATION</option>
+                </select>
+            )
+        });
+    }
+
     const formConfig = {
         title: editingUser ? "Edit User" : "Add Member",
         submitLabel: editingUser ? "Update" : "Create",
-        fields: [
-            { label: "Name", type: "text", value: formData.name, onChange: (v) => setFormData({ ...formData, name: v }) },
-            { label: "Email", type: "email", value: formData.email, onChange: (v) => setFormData({ ...formData, email: v }) },
-            {
-                label: "Contact Number", type: "text", value: formData.contactNumber, onChange: (v) => {
-                    const cleaned = v.replace(/\D/g, "").slice(0, 10);
-                    setFormData({ ...formData, contactNumber: cleaned });
-                }
-            },
-            {
-                label: "Role", type: "custom", render: () => (
-                    <select
-                        className="input-field"
-                        value={formData.role}
-                        onChange={(e) => setFormData({ ...formData, role: e.target.value })}
-                        style={{ width: "100%", padding: "12px", background: "var(--bg-primary)" }}
-                    >
-                        <option value="OPERATOR">OPERATOR</option>
-                        <option value="MANAGER">MANAGER</option>
-                        <option value="ADMIN">ADMIN</option>
-                    </select>
-                )
-            },
-        ],
+        fields: fields,
     };
 
     const getStatusIcon = (status) => {
@@ -275,8 +298,22 @@ export default function Users() {
                                             </td>
                                             <td style={styles.td}>{u.contactNumber}</td>
                                             <td style={styles.td}>
-                                                <div style={styles.roleBadge}>
-                                                    <ShieldCheck size={14} /> {u.role}
+                                                <div style={{display:'flex', flexDirection:'column', gap:'4px'}}>
+                                                    <div style={styles.roleBadge}>
+                                                        <ShieldCheck size={14} /> {u.role}
+                                                    </div>
+                                                    {u.role === "OPERATOR" && (
+                                                        <span style={{
+                                                            fontSize: '11px', 
+                                                            color: 'var(--text-secondary)',
+                                                            background: 'rgba(255,255,255,0.05)',
+                                                            padding: '2px 8px',
+                                                            borderRadius: '4px',
+                                                            width: 'fit-content'
+                                                        }}>
+                                                            {u.specialty ? `Specialty: ${u.specialty}` : "Specialty: General"}
+                                                        </span>
+                                                    )}
                                                 </div>
                                             </td>
                                             <td style={styles.td}>

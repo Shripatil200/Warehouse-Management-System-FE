@@ -5,7 +5,7 @@ import {
     Send, Smartphone, Activity, Key, LogOut, Check, ArrowRight, Layers, Bell, Package, HelpCircle,
     ClipboardList, ScanLine, Shuffle, Barcode, Volume2, VolumeX, Camera, Download, Printer
 } from "lucide-react";
-import { startTask, completeTask, getCurrentTask } from "../../services/taskService";
+import { startTask, completeTask, getCurrentTask, claimTask, holdTask, getPendingTasksQueue } from "../../services/taskService";
 import { getOrderById, verifyAndPack, updateOrderStatus, recordShippingScan } from "../../services/orderService";
 import { getPurchaseOrderById } from "../../services/purchaseOrderService";
 import { transferStock, getProducts } from "../../services/inventoryService";
@@ -26,6 +26,23 @@ export default function OperatorConsole() {
     ]);
     const [sseStatus, setSseStatus] = useState("DISCONNECTED");
     const [soundEnabled, setSoundEnabled] = useState(true);
+
+    // Operator pending tasks states
+    const [pendingTasks, setPendingTasks] = useState([]);
+    const [pendingLoading, setPendingLoading] = useState(false);
+
+    // Load operator pending tasks queue
+    const loadPendingQueue = async () => {
+        setPendingLoading(true);
+        try {
+            const res = await getPendingTasksQueue();
+            setPendingTasks(res.data || []);
+        } catch (err) {
+            console.error("Failed to load pending queue:", err);
+        } finally {
+            setPendingLoading(false);
+        }
+    };
 
     // Pick verification form state (Tab 2)
     const [pickForm, setPickForm] = useState({
@@ -79,6 +96,18 @@ export default function OperatorConsole() {
         }
     }, [activeTab]);
 
+    // Poll pending tasks when operator has no active task and tab is TASK
+    useEffect(() => {
+        let interval;
+        if (!currentTask && activeTab === "TASK") {
+            loadPendingQueue();
+            interval = setInterval(loadPendingQueue, 15000);
+        }
+        return () => {
+            if (interval) clearInterval(interval);
+        };
+    }, [currentTask, activeTab]);
+
 
 
     // Load active task and populate related data
@@ -99,6 +128,7 @@ export default function OperatorConsole() {
             } else {
                 setCurrentTask(null);
                 setOrderDetails(null);
+                loadPendingQueue();
             }
         } catch (err) {
             console.error("Failed to load active task:", err);
@@ -262,6 +292,47 @@ export default function OperatorConsole() {
             setTimeout(loadActiveTask, 1000);
         } catch (err) {
             showSnackbar(err.response?.data?.message || "Failed to mark task complete", "error");
+            playSound("error");
+        } finally {
+            setTaskActionLoading(false);
+        }
+    };
+
+    const handleClaimTask = async (taskId) => {
+        setTaskActionLoading(true);
+        try {
+            const res = await claimTask(taskId);
+            setCurrentTask(res.data);
+            addNotification("Task Claimed", `Successfully claimed task: ${res.data.type}`, "success");
+            showSnackbar("Task claimed successfully!", "success");
+            playSound("success");
+            
+            if (res.data.type === "PICKING" && res.data.sourceOrderId) {
+                fetchOrder(res.data.sourceOrderId);
+            } else if (res.data.type === "PUTAWAY" && res.data.sourcePurchaseOrderId) {
+                fetchPurchaseOrder(res.data.sourcePurchaseOrderId);
+            }
+        } catch (err) {
+            showSnackbar(err.response?.data?.message || "Failed to claim task", "error");
+            playSound("error");
+        } finally {
+            setTaskActionLoading(false);
+        }
+    };
+
+    const handleHoldTask = async () => {
+        if (!currentTask) return;
+        setTaskActionLoading(true);
+        try {
+            await holdTask(currentTask.taskId);
+            addNotification("Task On Hold", `Put task ${currentTask.type} on hold.`, "success");
+            showSnackbar("Task put on hold.", "success");
+            setCurrentTask(null);
+            setOrderDetails(null);
+            playSound("success");
+            loadPendingQueue();
+        } catch (err) {
+            showSnackbar(err.response?.data?.message || "Failed to put task on hold", "error");
             playSound("error");
         } finally {
             setTaskActionLoading(false);
@@ -624,14 +695,24 @@ export default function OperatorConsole() {
 
                                     <div style={{ marginTop: "24px" }}>
                                         {currentTask.status === "ASSIGNED" ? (
-                                            <button 
-                                                className="btn-primary" 
-                                                style={styles.fullWidthBtn}
-                                                onClick={handleStartTask}
-                                                disabled={taskActionLoading}
-                                            >
-                                                <Play size={18} /> Start Work Operation
-                                            </button>
+                                            <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
+                                                <button 
+                                                    className="btn-primary" 
+                                                    style={styles.fullWidthBtn}
+                                                    onClick={handleStartTask}
+                                                    disabled={taskActionLoading}
+                                                >
+                                                    <Play size={18} /> Start Work Operation
+                                                </button>
+                                                <button 
+                                                    className="btn-secondary" 
+                                                    style={{ ...styles.fullWidthBtn, color: "#f59e0b", borderColor: "rgba(245, 158, 11, 0.4)" }}
+                                                    onClick={handleHoldTask}
+                                                    disabled={taskActionLoading}
+                                                >
+                                                    <AlertTriangle size={18} /> Put Task on Hold
+                                                </button>
+                                            </div>
                                         ) : (
                                             <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
                                                 <button 
@@ -641,14 +722,24 @@ export default function OperatorConsole() {
                                                 >
                                                     <ScanLine size={18} /> Go to Scan Verification
                                                 </button>
-                                                <button 
-                                                    className="btn-secondary" 
-                                                    style={{ ...styles.fullWidthBtn, color: "var(--success)", borderColor: "rgba(16, 185, 129, 0.4)" }}
-                                                    onClick={handleCompleteTask}
-                                                    disabled={taskActionLoading}
-                                                >
-                                                    <CheckCircle size={18} /> Complete Task
-                                                </button>
+                                                <div style={{ display: "flex", gap: "10px" }}>
+                                                    <button 
+                                                        className="btn-secondary" 
+                                                        style={{ flex: 1, color: "var(--success)", borderColor: "rgba(16, 185, 129, 0.4)" }}
+                                                        onClick={handleCompleteTask}
+                                                        disabled={taskActionLoading}
+                                                    >
+                                                        <CheckCircle size={18} /> Complete Task
+                                                    </button>
+                                                    <button 
+                                                        className="btn-secondary" 
+                                                        style={{ flex: 1, color: "#f59e0b", borderColor: "rgba(245, 158, 11, 0.4)" }}
+                                                        onClick={handleHoldTask}
+                                                        disabled={taskActionLoading}
+                                                    >
+                                                        <AlertTriangle size={18} /> Hold Task
+                                                    </button>
+                                                </div>
                                             </div>
                                         )}
                                     </div>
@@ -727,15 +818,91 @@ export default function OperatorConsole() {
                                 )}
                             </div>
                         ) : (
-                            <div style={styles.standbyView}>
-                                <Activity size={56} color="var(--text-secondary)" style={{ animation: "pulse 2s infinite" }} />
-                                <h3 style={{ fontSize: "20px", fontWeight: "700", marginTop: "16px" }}>Terminal Standby</h3>
-                                <p style={{ fontSize: "14px", color: "var(--text-secondary)", maxWidth: "280px", margin: "8px auto 0 auto", lineHeight: "1.6" }}>
-                                    Your radio channel is active. Real-time tasks will push automatically from the manager's dispatch queue.
-                                </p>
-                                <button className="btn-secondary" style={{ marginTop: "24px" }} onClick={loadActiveTask}>
-                                    <RefreshCw size={14} style={{ marginRight: "6px" }} /> Poll Active Registry
-                                </button>
+                            <div style={styles.cardList}>
+                                <div style={styles.mobileCard} className="glass-panel">
+                                    <div style={styles.cardHeader}>
+                                        <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                                            <ClipboardList size={18} color="var(--accent-primary)" />
+                                            <span style={styles.cardTitle}>Your Task Queue</span>
+                                        </div>
+                                        <button 
+                                            style={styles.inlineRefreshBtn} 
+                                            onClick={loadPendingQueue}
+                                            disabled={pendingLoading}
+                                        >
+                                            <RefreshCw size={14} className={pendingLoading ? "animate-spin" : ""} />
+                                        </button>
+                                    </div>
+
+                                    {pendingLoading ? (
+                                        <div style={{ textAlign: "center", padding: "30px", color: "var(--text-secondary)" }}>
+                                            Loading pending tasks...
+                                        </div>
+                                    ) : pendingTasks.length === 0 ? (
+                                        <div style={styles.standbyViewEmpty}>
+                                            <Activity size={40} color="var(--text-secondary)" style={{ animation: "pulse 2s infinite" }} />
+                                            <h4 style={{ fontSize: "16px", fontWeight: "700", marginTop: "12px" }}>No Tasks Pending</h4>
+                                            <p style={{ fontSize: "12px", color: "var(--text-secondary)", maxWidth: "240px", margin: "4px auto 0 auto", lineHeight: "1.5" }}>
+                                                Queue is empty. New tasks matching your specialty will appear here.
+                                            </p>
+                                        </div>
+                                    ) : (
+                                        <div style={styles.queueList}>
+                                            {pendingTasks.map((task) => (
+                                                <div 
+                                                    key={task.taskId} 
+                                                    style={styles.queueItem}
+                                                >
+                                                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start" }}>
+                                                        <div>
+                                                            <span style={{ 
+                                                                fontWeight: "700", 
+                                                                color: "var(--accent-primary)", 
+                                                                fontSize: "14px" 
+                                                            }}>
+                                                                {task.type}
+                                                            </span>
+                                                            <span style={{ 
+                                                                fontSize: "11px", 
+                                                                color: "var(--text-secondary)", 
+                                                                marginLeft: "8px" 
+                                                            }}>
+                                                                #{task.taskId.slice(0, 6)}
+                                                            </span>
+                                                        </div>
+                                                        <span style={{
+                                                            ...styles.priorityLabelInline,
+                                                            ...getPriorityColor(task.priority)
+                                                        }}>
+                                                            {task.priority}
+                                                        </span>
+                                                    </div>
+
+                                                    <div style={{ marginTop: "8px", fontSize: "13px" }}>
+                                                        <div style={{ display: "flex", justifyContent: "space-between", color: "var(--text-primary)" }}>
+                                                            <span>From: <strong>{task.sourceLocation || "DOCK"}</strong></span>
+                                                            {task.destinationLocation && <span>To: <strong>{task.destinationLocation}</strong></span>}
+                                                        </div>
+                                                        {task.notes && (
+                                                            <p style={{ margin: "4px 0 0 0", color: "#f59e0b", fontSize: "12px" }}>
+                                                                {task.notes}
+                                                            </p>
+                                                        )}
+                                                    </div>
+
+                                                    <button 
+                                                        className="btn-primary" 
+                                                        style={{ ...styles.fullWidthBtn, marginTop: "12px", padding: "6px 12px", fontSize: "13px" }}
+                                                        onClick={() => handleClaimTask(task.taskId)}
+                                                        disabled={taskActionLoading}
+                                                    >
+                                                        <Check size={16} /> Claim Task
+                                                    </button>
+                                                </div>
+                                            ))}
+                                        </div>
+                                    )}
+                                </div>
                             </div>
                         )}
 
@@ -1470,6 +1637,54 @@ const styles = {
         flexDirection: "column",
         alignItems: "center",
         justifyContent: "center"
+    },
+
+    standbyViewEmpty: {
+        padding: "24px 16px",
+        textAlign: "center",
+        display: "flex",
+        flexDirection: "column",
+        alignItems: "center",
+        justifyContent: "center"
+    },
+
+    queueList: {
+        display: "flex",
+        flexDirection: "column",
+        gap: "12px",
+        maxHeight: "320px",
+        overflowY: "auto"
+    },
+
+    queueItem: {
+        padding: "14px",
+        borderRadius: "14px",
+        background: "rgba(15, 23, 42, 0.4)",
+        border: "1px solid rgba(255, 255, 255, 0.06)",
+        display: "flex",
+        flexDirection: "column",
+        gap: "6px"
+    },
+
+    inlineRefreshBtn: {
+        background: "rgba(255, 255, 255, 0.05)",
+        border: "1px solid rgba(255, 255, 255, 0.08)",
+        borderRadius: "50%",
+        width: "24px",
+        height: "24px",
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        cursor: "pointer",
+        color: "#94a3b8"
+    },
+
+    priorityLabelInline: {
+        fontSize: "9px",
+        fontWeight: "900",
+        padding: "1px 6px",
+        borderRadius: "6px",
+        border: "1px solid"
     },
 
     alertHeader: {
