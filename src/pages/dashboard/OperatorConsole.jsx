@@ -175,7 +175,11 @@ export default function OperatorConsole() {
         setSseStatus("CONNECTING");
         const token = localStorage.getItem("token");
         // Connect to stream
-        const sseUrl = `http://localhost:8080/api/v1/tasks/stream?token=${token}`;
+        const apiBaseUrl = import.meta.env.VITE_API_BASE_URL || `http://${window.location.hostname}:8080/api/v1`;
+        const resolvedBaseUrl = apiBaseUrl.includes("localhost") 
+            ? apiBaseUrl.replace("localhost", window.location.hostname) 
+            : apiBaseUrl;
+        const sseUrl = `${resolvedBaseUrl}/tasks/stream?token=${token}`;
 
         try {
             const es = new EventSource(sseUrl);
