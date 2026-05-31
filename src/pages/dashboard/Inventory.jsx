@@ -31,6 +31,16 @@ const Inventory = () => {
     
     const [page, setPage] = useState(0);
     const [totalPages, setTotalPages] = useState(1);
+
+    const [categoryPage, setCategoryPage] = useState(0);
+    const [totalCategoryPages, setTotalCategoryPages] = useState(1);
+    const [paginatedCategories, setPaginatedCategories] = useState([]);
+
+    const [summaryPage, setSummaryPage] = useState(0);
+    const [totalSummaryPages, setTotalSummaryPages] = useState(1);
+
+    const [logsPage, setLogsPage] = useState(0);
+    const [totalLogsPages, setTotalLogsPages] = useState(1);
     
     const [search, setSearch] = useState("");
     const [showProductModal, setShowProductModal] = useState(false);
@@ -54,41 +64,56 @@ const Inventory = () => {
     });
 
     useEffect(() => { 
-        if (activeTab === "PRODUCTS") {
-            setPage(0); // Reset page on tab change
-        }
+        if (activeTab === "PRODUCTS") setPage(0);
+        else if (activeTab === "CATEGORIES") setCategoryPage(0);
+        else if (activeTab === "SUMMARY") setSummaryPage(0);
+        else if (activeTab === "LOGS") setLogsPage(0);
     }, [activeTab]);
 
-    useEffect(() => { loadData(); }, [activeTab, page, search]);
+    useEffect(() => { loadData(); }, [activeTab, page, categoryPage, summaryPage, logsPage, search]);
 
     const loadData = async () => {
         setLoading(true);
         try {
-            if (activeTab === "PRODUCTS" || activeTab === "CATEGORIES") {
+            if (activeTab === "PRODUCTS") {
                 const [prodRes, catRes, layoutRes] = await Promise.all([
                     getProducts({ page, size: 10, search }),
-                    getCategories({ size: 100 }),
+                    getCategories({ size: 1000 }),
                     getWarehouseLayout()
                 ]);
                 setProducts(prodRes.data?.content || []);
                 setTotalPages(prodRes.data?.page?.totalPages !== undefined ? prodRes.data.page.totalPages : (prodRes.data?.totalPages || 1));
                 setCategories(catRes.data?.content || []);
                 setZones(layoutRes?.zones || []);
+            } else if (activeTab === "CATEGORIES") {
+                const [catPageRes, catRes, layoutRes] = await Promise.all([
+                    getCategories({ page: categoryPage, size: 10 }),
+                    getCategories({ size: 1000 }),
+                    getWarehouseLayout()
+                ]);
+                setPaginatedCategories(catPageRes.data?.content || []);
+                setTotalCategoryPages(catPageRes.data?.page?.totalPages !== undefined ? catPageRes.data.page.totalPages : (catPageRes.data?.totalPages || 1));
+                setCategories(catRes.data?.content || []);
+                setZones(layoutRes?.zones || []);
             } else if (activeTab === "SUMMARY") {
-                const [summaryRes, lowStockRes] = await Promise.all([
-                    getGlobalSummary({ size: 100 }),
-                    getLowStockReport({ threshold: 20 })
+                const [summaryRes, lowStockRes, fullSummaryRes] = await Promise.all([
+                    getGlobalSummary({ page: summaryPage, size: 10 }),
+                    getLowStockReport({ threshold: 20 }),
+                    getGlobalSummary({ size: 1000 })
                 ]);
                 const summaryData = summaryRes.data?.content || [];
                 setSummary(summaryData);
+                setTotalSummaryPages(summaryRes.data?.page?.totalPages !== undefined ? summaryRes.data.page.totalPages : (summaryRes.data?.totalPages || 1));
                 
+                const fullSummaryData = fullSummaryRes.data?.content || [];
                 let val = 0;
-                summaryData.forEach(item => val += (item.totalInventoryValue || 0));
+                fullSummaryData.forEach(item => val += (item.totalInventoryValue || 0));
                 
-                setKpis({ totalSkus: summaryData.length, totalValue: val, lowStock: lowStockRes.data?.content?.length || 0 });
+                setKpis({ totalSkus: fullSummaryData.length, totalValue: val, lowStock: lowStockRes.data?.content?.length || 0 });
             } else if (activeTab === "LOGS") {
-                const res = await getTransactionHistory({ size: 50 });
+                const res = await getTransactionHistory({ page: logsPage, size: 15 });
                 setLogs(res.data?.content || []);
+                setTotalLogsPages(res.data?.page?.totalPages !== undefined ? res.data.page.totalPages : (res.data?.totalPages || 1));
             }
         } catch (err) {
             console.error("Failed to load inventory data", err);
@@ -289,7 +314,7 @@ const Inventory = () => {
                             </thead>
                             <tbody>
                                 {loading ? <tr><td colSpan="4" style={styles.emptyState}>Loading categories...</td></tr> :
-                                 categories.map(c => (
+                                 paginatedCategories.map(c => (
                                     <tr key={c.id} style={styles.tr}>
                                         <td style={{...styles.td, fontWeight: '600'}}>{c.name}</td>
                                         <td style={styles.td}>{c.description || '-'}</td>
@@ -305,6 +330,13 @@ const Inventory = () => {
                             </tbody>
                         </table>
                     </div>
+                    {!loading && paginatedCategories.length > 0 && (
+                        <div style={{display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '16px 20px', borderTop: '1px solid var(--glass-border)'}}>
+                            <button className="btn-secondary" style={{padding: '6px 12px', fontSize: '13px'}} disabled={categoryPage === 0} onClick={() => setCategoryPage(categoryPage - 1)}>Previous</button>
+                            <span style={{color: 'var(--text-secondary)', fontSize: '13px', fontWeight: '500'}}>Page {categoryPage + 1} of {Math.max(1, totalCategoryPages)}</span>
+                            <button className="btn-secondary" style={{padding: '6px 12px', fontSize: '13px'}} disabled={categoryPage + 1 >= totalCategoryPages} onClick={() => setCategoryPage(categoryPage + 1)}>Next</button>
+                        </div>
+                    )}
                 </div>
             )}
 
@@ -336,6 +368,13 @@ const Inventory = () => {
                                 </tbody>
                             </table>
                         </div>
+                        {!loading && summary.length > 0 && (
+                            <div style={{display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '16px 20px', borderTop: '1px solid var(--glass-border)'}}>
+                                <button className="btn-secondary" style={{padding: '6px 12px', fontSize: '13px'}} disabled={summaryPage === 0} onClick={() => setSummaryPage(summaryPage - 1)}>Previous</button>
+                                <span style={{color: 'var(--text-secondary)', fontSize: '13px', fontWeight: '500'}}>Page {summaryPage + 1} of {Math.max(1, totalSummaryPages)}</span>
+                                <button className="btn-secondary" style={{padding: '6px 12px', fontSize: '13px'}} disabled={summaryPage + 1 >= totalSummaryPages} onClick={() => setSummaryPage(summaryPage + 1)}>Next</button>
+                            </div>
+                        )}
                     </div>
                 </div>
             )}
@@ -365,6 +404,13 @@ const Inventory = () => {
                             </tbody>
                         </table>
                     </div>
+                    {!loading && logs.length > 0 && (
+                        <div style={{display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '16px 20px', borderTop: '1px solid var(--glass-border)'}}>
+                            <button className="btn-secondary" style={{padding: '6px 12px', fontSize: '13px'}} disabled={logsPage === 0} onClick={() => setLogsPage(logsPage - 1)}>Previous</button>
+                            <span style={{color: 'var(--text-secondary)', fontSize: '13px', fontWeight: '500'}}>Page {logsPage + 1} of {Math.max(1, totalLogsPages)}</span>
+                            <button className="btn-secondary" style={{padding: '6px 12px', fontSize: '13px'}} disabled={logsPage + 1 >= totalLogsPages} onClick={() => setLogsPage(logsPage + 1)}>Next</button>
+                        </div>
+                    )}
                 </div>
             )}
 

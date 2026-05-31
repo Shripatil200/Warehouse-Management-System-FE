@@ -8,7 +8,7 @@ export default function PrivateRoute({ children, allowedRoles }) {
 
     if (allowedRoles) {
         const user = JSON.parse(localStorage.getItem("user") || "{}");
-        const role = user.role || "EMPLOYEE";
+        const role = user.role || "OPERATOR";
         
         if (!allowedRoles.includes(role)) {
             return role === "OPERATOR"

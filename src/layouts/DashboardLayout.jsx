@@ -11,7 +11,7 @@ export default function DashboardLayout() {
     const navigate = useNavigate();
 
     const user = JSON.parse(localStorage.getItem("user") || "{}");
-    const role = user.role || "EMPLOYEE";
+    const role = user.role || "OPERATOR";
 
     useEffect(() => {
         const handleResize = () => {

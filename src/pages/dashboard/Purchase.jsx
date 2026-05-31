@@ -19,9 +19,12 @@ const Purchase = () => {
     });
     const [poCategoryFilter, setPoCategoryFilter] = useState("");
     const [selectedPo, setSelectedPo] = useState(null);
+    const [poPage, setPoPage] = useState(0);
+    const [totalPoPages, setTotalPoPages] = useState(1);
 
     // Suppliers State
     const [suppliers, setSuppliers] = useState([]);
+    const [registrySuppliers, setRegistrySuppliers] = useState([]);
     const [supplierSearch, setSupplierSearch] = useState("");
     const [showSupplierModal, setShowSupplierModal] = useState(false);
     const [editingSupplierId, setEditingSupplierId] = useState(null);
@@ -35,6 +38,8 @@ const Purchase = () => {
         website: "",
         categoryIds: []
     });
+    const [supplierPage, setSupplierPage] = useState(0);
+    const [totalSupplierPages, setTotalSupplierPages] = useState(1);
 
     // Categories
     const [categories, setCategories] = useState([]);
@@ -45,14 +50,19 @@ const Purchase = () => {
     const warehouseId = JSON.parse(localStorage.getItem("user") || "{}").warehouseId;
 
     useEffect(() => {
+        setPoPage(0);
+        setSupplierPage(0);
+    }, [activeTab]);
+
+    useEffect(() => {
         loadData();
-    }, [activeTab, statusFilter]);
+    }, [activeTab, statusFilter, poPage, supplierPage, search, supplierSearch]);
 
     const loadData = async () => {
         setLoading(true);
         try {
             const [catRes, prodRes] = await Promise.all([
-                getCategories({ size: 100 }),
+                getCategories({ size: 1000 }),
                 getProducts({ size: 1000 })
             ]);
             setCategories(catRes.data?.content || []);
@@ -60,14 +70,30 @@ const Purchase = () => {
 
             if (activeTab === "ORDERS") {
                 const [poRes, supRes] = await Promise.all([
-                    getPurchaseOrders(statusFilter || undefined),
-                    getAllSuppliers({ size: 100 })
+                    getPurchaseOrders({
+                        status: statusFilter || undefined,
+                        page: poPage,
+                        size: 10,
+                        search: search || undefined
+                    }),
+                    getAllSuppliers({ size: 1000 })
                 ]);
-                setPurchaseOrders(poRes.data || []);
+                setPurchaseOrders(poRes.data?.content || poRes.data || []);
+                setTotalPoPages(poRes.data?.page?.totalPages !== undefined ? poRes.data.page.totalPages : (poRes.data?.totalPages || 1));
                 setSuppliers(supRes.data?.content || []);
             } else if (activeTab === "SUPPLIERS") {
-                const supRes = await getAllSuppliers({ size: 100 });
-                setSuppliers(supRes.data?.content || []);
+                const supRes = await getAllSuppliers({
+                    page: supplierPage,
+                    size: 10,
+                    query: supplierSearch || undefined,
+                    search: supplierSearch || undefined
+                });
+                setRegistrySuppliers(supRes.data?.content || []);
+                setTotalSupplierPages(supRes.data?.page?.totalPages !== undefined ? supRes.data.page.totalPages : (supRes.data?.totalPages || 1));
+                
+                // We should also load all suppliers for any dropdowns if needed, or just let suppliers be
+                const allSupRes = await getAllSuppliers({ size: 1000 });
+                setSuppliers(allSupRes.data?.content || []);
             }
         } catch (err) {
             console.error("Failed to load purchase data", err);
@@ -192,7 +218,7 @@ const Purchase = () => {
         (po.supplierName && po.supplierName.toLowerCase().includes(search.toLowerCase()))
     );
 
-    const filteredSuppliers = suppliers.filter((s) =>
+    const filteredSuppliers = registrySuppliers.filter((s) =>
         s.companyName.toLowerCase().includes(supplierSearch.toLowerCase()) ||
         s.name.toLowerCase().includes(supplierSearch.toLowerCase()) ||
         s.id.toLowerCase().includes(supplierSearch.toLowerCase())
@@ -262,7 +288,7 @@ const Purchase = () => {
                                 className="input-field"
                                 placeholder="Search by PO ID or Supplier..."
                                 value={search}
-                                onChange={(e) => setSearch(e.target.value)}
+                                onChange={(e) => { setSearch(e.target.value); setPoPage(0); }}
                                 style={styles.searchInput}
                             />
                         </div>
@@ -272,7 +298,7 @@ const Purchase = () => {
                             <select
                                 className="input-field"
                                 value={statusFilter}
-                                onChange={(e) => setStatusFilter(e.target.value)}
+                                onChange={(e) => { setStatusFilter(e.target.value); setPoPage(0); }}
                                 style={styles.filterSelect}
                             >
                                 <option value="">All Statuses</option>
@@ -349,6 +375,13 @@ const Purchase = () => {
                             </table>
                         )}
                     </div>
+                    {!loading && filteredPOs.length > 0 && (
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '16px 20px', borderTop: '1px solid var(--glass-border)' }}>
+                            <button className="btn-secondary" style={{ padding: '6px 12px', fontSize: '13px' }} disabled={poPage === 0} onClick={() => setPoPage(poPage - 1)}>Previous</button>
+                            <span style={{ color: 'var(--text-secondary)', fontSize: '13px', fontWeight: '500' }}>Page {poPage + 1} of {Math.max(1, totalPoPages)}</span>
+                            <button className="btn-secondary" style={{ padding: '6px 12px', fontSize: '13px' }} disabled={poPage + 1 >= totalPoPages} onClick={() => setPoPage(poPage + 1)}>Next</button>
+                        </div>
+                    )}
                 </div>
             )}
 
@@ -362,7 +395,7 @@ const Purchase = () => {
                                 className="input-field"
                                 placeholder="Search suppliers by name, company, or ID..."
                                 value={supplierSearch}
-                                onChange={(e) => setSupplierSearch(e.target.value)}
+                                onChange={(e) => { setSupplierSearch(e.target.value); setSupplierPage(0); }}
                                 style={styles.searchInput}
                             />
                         </div>
@@ -446,6 +479,13 @@ const Purchase = () => {
                             </table>
                         )}
                     </div>
+                    {!loading && filteredSuppliers.length > 0 && (
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '16px 20px', borderTop: '1px solid var(--glass-border)' }}>
+                            <button className="btn-secondary" style={{ padding: '6px 12px', fontSize: '13px' }} disabled={supplierPage === 0} onClick={() => setSupplierPage(supplierPage - 1)}>Previous</button>
+                            <span style={{ color: 'var(--text-secondary)', fontSize: '13px', fontWeight: '500' }}>Page {supplierPage + 1} of {Math.max(1, totalSupplierPages)}</span>
+                            <button className="btn-secondary" style={{ padding: '6px 12px', fontSize: '13px' }} disabled={supplierPage + 1 >= totalSupplierPages} onClick={() => setSupplierPage(supplierPage + 1)}>Next</button>
+                        </div>
+                    )}
                 </div>
             )}
 

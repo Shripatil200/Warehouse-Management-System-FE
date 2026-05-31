@@ -6,7 +6,7 @@ import {
     ClipboardList, ScanLine, Shuffle, Barcode, Volume2, VolumeX, Camera, Download, Printer
 } from "lucide-react";
 import { startTask, completeTask, getCurrentTask } from "../../services/taskService";
-import { getOrderById, verifyAndPack } from "../../services/orderService";
+import { getOrderById, verifyAndPack, updateOrderStatus, recordShippingScan } from "../../services/orderService";
 import { getPurchaseOrderById } from "../../services/purchaseOrderService";
 import { transferStock, getProducts } from "../../services/inventoryService";
 import { getProductBarcodeUrl } from "../../services/barcodeService";
@@ -305,6 +305,61 @@ export default function OperatorConsole() {
         }
     };
 
+    // Pack the order after picking
+    const handleConfirmPack = async () => {
+        if (!orderDetails) return;
+        setTaskActionLoading(true);
+        try {
+            await updateOrderStatus(orderDetails.id, "PACKED");
+            addNotification("Order Packed", `Order ${orderDetails.orderNumber} status updated to PACKED`, "success");
+            showSnackbar("Order packed successfully!", "success");
+            playSound("success");
+            fetchOrder(currentTask.sourceOrderId);
+        } catch (err) {
+            showSnackbar(err.response?.data?.message || "Failed to update status to PACKED", "error");
+            playSound("error");
+        } finally {
+            setTaskActionLoading(false);
+        }
+    };
+
+    // Staging shipping scan
+    const handleShippingScan = async (binCode) => {
+        if (!currentTask || !currentTask.sourceOrderId) return;
+        setTaskActionLoading(true);
+        try {
+            await recordShippingScan(currentTask.sourceOrderId, binCode);
+            addNotification("Staged at Shipping", `Order staged in bin ${binCode}`, "success");
+            showSnackbar(`Order staged at bin ${binCode}!`, "success");
+            playSound("success");
+            fetchOrder(currentTask.sourceOrderId);
+        } catch (err) {
+            addNotification("Staging Failed", err.response?.data?.message || err.message, "error");
+            showSnackbar(err.response?.data?.message || "Invalid shipping bin scan", "error");
+            playSound("error");
+        } finally {
+            setTaskActionLoading(false);
+        }
+    };
+
+    // Dispatch/Ship the order
+    const handleConfirmShip = async () => {
+        if (!orderDetails) return;
+        setTaskActionLoading(true);
+        try {
+            await updateOrderStatus(orderDetails.id, "SHIPPED");
+            addNotification("Order Shipped", `Order ${orderDetails.orderNumber} status updated to SHIPPED`, "success");
+            showSnackbar("Order shipped successfully!", "success");
+            playSound("success");
+            fetchOrder(currentTask.sourceOrderId);
+        } catch (err) {
+            showSnackbar(err.response?.data?.message || "Failed to ship order", "error");
+            playSound("error");
+        } finally {
+            setTaskActionLoading(false);
+        }
+    };
+
     // Perform internal transfer (Relocation / Putaway)
     const handleVerifyTransfer = async (e) => {
         if (e) e.preventDefault();
@@ -364,19 +419,23 @@ export default function OperatorConsole() {
         const cleanText = decodedText.trim();
         if (!cleanText) return;
 
-        // If we are waiting for a bin scan
-        if (!pickForm.scannedBinCode) {
-            setPickForm(prev => ({ ...prev, scannedBinCode: cleanText }));
-            addNotification("Scanned Bin Label", `Bin code captured: ${cleanText}`, "info");
-            playSound("success");
-            showSnackbar(`Bin scanned: ${cleanText}`, "success");
-        } 
-        // If the bin code is already scanned, but product SKU is not
-        else if (!pickForm.scannedProductSku) {
-            setPickForm(prev => ({ ...prev, scannedProductSku: cleanText }));
-            addNotification("Scanned Product SKU", `SKU captured: ${cleanText}`, "info");
-            playSound("success");
-            showSnackbar(`Product scanned: ${cleanText}`, "success");
+        if (orderDetails && orderDetails.status === "PACKED" && orderDetails.currentLocation === "Packed, Awaiting Staging") {
+            handleShippingScan(cleanText);
+        } else {
+            // If we are waiting for a bin scan
+            if (!pickForm.scannedBinCode) {
+                setPickForm(prev => ({ ...prev, scannedBinCode: cleanText }));
+                addNotification("Scanned Bin Label", `Bin code captured: ${cleanText}`, "info");
+                playSound("success");
+                showSnackbar(`Bin scanned: ${cleanText}`, "success");
+            } 
+            // If the bin code is already scanned, but product SKU is not
+            else if (!pickForm.scannedProductSku) {
+                setPickForm(prev => ({ ...prev, scannedProductSku: cleanText }));
+                addNotification("Scanned Product SKU", `SKU captured: ${cleanText}`, "info");
+                playSound("success");
+                showSnackbar(`Product scanned: ${cleanText}`, "success");
+            }
         }
     };
 
@@ -723,114 +782,267 @@ export default function OperatorConsole() {
                             </h4>
 
                             {currentTask && currentTask.type === "PICKING" && currentTask.status === "IN_PROGRESS" ? (
-                                <div style={{ display: "flex", flexDirection: "column", gap: "16px", marginTop: "12px" }}>
-                                    
-                                    {/* Simulated Camera Viewfinder */}
-                                    <div style={styles.scannerViewport}>
-                                        <div id="reader" style={styles.cameraVideo}></div>
-                                        <div style={styles.scanTargetOverlay}>
-                                            <div style={styles.scanTargetBox}>
-                                                <div style={styles.laserLine}></div>
-                                            </div>
-                                            <div style={styles.scanInstructionText}>
-                                                {!pickForm.scannedBinCode ? "POSITION SCANNER OVER BIN BARCODE" : "POSITION SCANNER OVER SKU LABEL"}
-                                            </div>
-                                        </div>
-                                        
-                                        {/* Quick Simulator Buttons overlay */}
-                                        <div style={styles.simulatorOverlays}>
-                                            {orderDetails?.items?.map((item) => (
-                                                <div key={item.inventoryItemId} style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
-                                                    {!pickForm.scannedBinCode ? (
-                                                        <button 
-                                                            type="button" 
-                                                            style={styles.simScanBtn}
-                                                            onClick={() => simulateScanBin(item.binCode)}
-                                                        >
-                                                            Simulate Bin Scan: {item.binCode}
-                                                        </button>
-                                                    ) : !pickForm.scannedProductSku ? (
-                                                        <button 
-                                                            type="button" 
-                                                            style={{ ...styles.simScanBtn, background: "rgba(139, 92, 246, 0.85)" }}
-                                                            onClick={() => simulateScanProduct(item.sku)}
-                                                        >
-                                                            Simulate Product SKU Scan: {item.sku}
-                                                        </button>
-                                                    ) : null}
-                                                </div>
-                                            ))}
-                                        </div>
+                                !orderDetails ? (
+                                    <div style={styles.centeredLoader}>
+                                        <div className="spinner"></div>
+                                        <p style={{ marginTop: "12px", color: "var(--text-secondary)" }}>Loading order details...</p>
                                     </div>
-
-                                    {/* Scan results and validation */}
-                                    <form onSubmit={handleVerifyPick} style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
-                                        {orderDetails && (
-                                            <div style={styles.targetHelperText}>
-                                                <span style={{ color: "var(--text-secondary)" }}>Target Bin:</span> 
-                                                <span style={{ fontWeight: "700", color: "#f59e0b", marginLeft: "4px" }}>
-                                                    {orderDetails.items?.find(i => i.inventoryItemId === pickForm.selectedItemId)?.binCode || "No Active Bin"}
-                                                </span>
-                                                <span style={{ color: "var(--text-secondary)", marginLeft: "12px" }}>Target SKU:</span> 
-                                                <span style={{ fontWeight: "700", color: "#3b82f6", marginLeft: "4px" }}>
-                                                    {orderDetails.items?.find(i => i.inventoryItemId === pickForm.selectedItemId)?.sku || "No SKU"}
-                                                </span>
+                                ) : (
+                                    (orderDetails.status === "PENDING" || orderDetails.status === "PICKING") ? (
+                                        /* Step 1: Picking scan verification */
+                                        <div style={{ display: "flex", flexDirection: "column", gap: "16px", marginTop: "12px" }}>
+                                            
+                                            {/* Simulated Camera Viewfinder */}
+                                            <div style={styles.scannerViewport}>
+                                                <div id="reader" style={styles.cameraVideo}></div>
+                                                <div style={styles.scanTargetOverlay}>
+                                                    <div style={styles.scanTargetBox}>
+                                                        <div style={styles.laserLine}></div>
+                                                    </div>
+                                                    <div style={styles.scanInstructionText}>
+                                                        {!pickForm.scannedBinCode ? "POSITION SCANNER OVER BIN BARCODE" : "POSITION SCANNER OVER SKU LABEL"}
+                                                    </div>
+                                                </div>
+                                                
+                                                {/* Quick Simulator Buttons overlay */}
+                                                <div style={styles.simulatorOverlays}>
+                                                    {orderDetails?.items?.map((item) => (
+                                                        <div key={item.inventoryItemId} style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
+                                                            {!pickForm.scannedBinCode ? (
+                                                                <button 
+                                                                    type="button" 
+                                                                    style={styles.simScanBtn}
+                                                                    onClick={() => simulateScanBin(item.binCode)}
+                                                                >
+                                                                    Simulate Bin Scan: {item.binCode}
+                                                                </button>
+                                                            ) : !pickForm.scannedProductSku ? (
+                                                                <button 
+                                                                    type="button" 
+                                                                    style={{ ...styles.simScanBtn, background: "rgba(139, 92, 246, 0.85)" }}
+                                                                    onClick={() => simulateScanProduct(item.sku)}
+                                                                >
+                                                                    Simulate Product SKU Scan: {item.sku}
+                                                                </button>
+                                                            ) : null}
+                                                        </div>
+                                                    ))}
+                                                </div>
                                             </div>
-                                        )}
 
-                                        <div style={styles.formGroup}>
-                                            <label style={styles.formLabel}>Scanned Bin Barcode</label>
-                                            <div style={{ display: "flex", gap: "6px" }}>
-                                                <input 
-                                                    type="text" 
-                                                    className="input-field"
-                                                    placeholder="Awaiting Bin Scan..."
-                                                    value={pickForm.scannedBinCode}
-                                                    onChange={(e) => setPickForm({ ...pickForm, scannedBinCode: e.target.value })}
-                                                    required
-                                                />
-                                                {pickForm.scannedBinCode && <span style={styles.inputOkBadge}><Check size={16} /></span>}
-                                            </div>
+                                            {/* Scan results and validation */}
+                                            <form onSubmit={handleVerifyPick} style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
+                                                {orderDetails && (
+                                                    <div style={styles.targetHelperText}>
+                                                        <span style={{ color: "var(--text-secondary)" }}>Target Bin:</span> 
+                                                        <span style={{ fontWeight: "700", color: "#f59e0b", marginLeft: "4px" }}>
+                                                            {orderDetails.items?.find(i => i.inventoryItemId === pickForm.selectedItemId)?.binCode || "No Active Bin"}
+                                                        </span>
+                                                        <span style={{ color: "var(--text-secondary)", marginLeft: "12px" }}>Target SKU:</span> 
+                                                        <span style={{ fontWeight: "700", color: "#3b82f6", marginLeft: "4px" }}>
+                                                            {orderDetails.items?.find(i => i.inventoryItemId === pickForm.selectedItemId)?.sku || "No SKU"}
+                                                        </span>
+                                                    </div>
+                                                )}
+
+                                                <div style={styles.formGroup}>
+                                                    <label style={styles.formLabel}>Scanned Bin Barcode</label>
+                                                    <div style={{ display: "flex", gap: "6px" }}>
+                                                        <input 
+                                                            type="text" 
+                                                            className="input-field"
+                                                            placeholder="Awaiting Bin Scan..."
+                                                            value={pickForm.scannedBinCode}
+                                                            onChange={(e) => setPickForm({ ...pickForm, scannedBinCode: e.target.value })}
+                                                            required
+                                                        />
+                                                        {pickForm.scannedBinCode && <span style={styles.inputOkBadge}><Check size={16} /></span>}
+                                                    </div>
+                                                </div>
+
+                                                <div style={styles.formGroup}>
+                                                    <label style={styles.formLabel}>Scanned Product SKU</label>
+                                                    <div style={{ display: "flex", gap: "6px" }}>
+                                                        <input 
+                                                            type="text" 
+                                                            className="input-field"
+                                                            placeholder="Awaiting Product Scan..."
+                                                            value={pickForm.scannedProductSku}
+                                                            onChange={(e) => setPickForm({ ...pickForm, scannedProductSku: e.target.value })}
+                                                            required
+                                                        />
+                                                        {pickForm.scannedProductSku && <span style={styles.inputOkBadge}><Check size={16} /></span>}
+                                                    </div>
+                                                </div>
+
+                                                <div style={{ display: "grid", gridTemplateColumns: "100px 1fr", gap: "10px", marginTop: "8px" }}>
+                                                    <div style={styles.formGroup}>
+                                                        <label style={styles.formLabel}>Qty Picked</label>
+                                                        <input 
+                                                            type="number" 
+                                                            className="input-field"
+                                                            value={pickForm.quantity}
+                                                            onChange={(e) => setPickForm({ ...pickForm, quantity: Number(e.target.value) })}
+                                                            min="1"
+                                                            required
+                                                        />
+                                                    </div>
+                                                    <button 
+                                                        type="submit" 
+                                                        className="btn-primary" 
+                                                        style={{ height: "42px", marginTop: "20px", display: "flex", alignItems: "center", justifyContent: "center", gap: "6px" }}
+                                                        disabled={taskActionLoading || !pickForm.scannedBinCode || !pickForm.scannedProductSku}
+                                                    >
+                                                        <Send size={16} /> Commit Scan Pick
+                                                    </button>
+                                                </div>
+                                            </form>
                                         </div>
-
-                                        <div style={styles.formGroup}>
-                                            <label style={styles.formLabel}>Scanned Product SKU</label>
-                                            <div style={{ display: "flex", gap: "6px" }}>
-                                                <input 
-                                                    type="text" 
-                                                    className="input-field"
-                                                    placeholder="Awaiting Product Scan..."
-                                                    value={pickForm.scannedProductSku}
-                                                    onChange={(e) => setPickForm({ ...pickForm, scannedProductSku: e.target.value })}
-                                                    required
-                                                />
-                                                {pickForm.scannedProductSku && <span style={styles.inputOkBadge}><Check size={16} /></span>}
+                                    ) : orderDetails.status === "PICKED" ? (
+                                        /* Step 2: Packing state */
+                                        <div style={{ display: "flex", flexDirection: "column", gap: "16px", marginTop: "12px", textAlign: "center", padding: "20px 0" }}>
+                                            <div style={{ background: "rgba(139, 92, 246, 0.1)", border: "1px solid rgba(139, 92, 246, 0.2)", borderRadius: "50%", width: "72px", height: "72px", display: "flex", alignItems: "center", justifyContent: "center", margin: "0 auto" }}>
+                                                <Package size={36} color="#c084fc" />
                                             </div>
-                                        </div>
-
-                                        <div style={{ display: "grid", gridTemplateColumns: "100px 1fr", gap: "10px", marginTop: "8px" }}>
-                                            <div style={styles.formGroup}>
-                                                <label style={styles.formLabel}>Qty Picked</label>
-                                                <input 
-                                                    type="number" 
-                                                    className="input-field"
-                                                    value={pickForm.quantity}
-                                                    onChange={(e) => setPickForm({ ...pickForm, quantity: Number(e.target.value) })}
-                                                    min="1"
-                                                    required
-                                                />
-                                            </div>
+                                            <h3 style={{ fontSize: "18px", fontWeight: "800", marginTop: "10px" }}>Step 2: Pack Order</h3>
+                                            <p style={{ color: "var(--text-secondary)", fontSize: "14px", lineHeight: "1.5", maxWidth: "320px", margin: "0 auto" }}>
+                                                All items in Order #{orderDetails.orderNumber} have been successfully verified and picked!
+                                                Please pack the items securely in the shipping box.
+                                            </p>
                                             <button 
-                                                type="submit" 
                                                 className="btn-primary" 
-                                                style={{ height: "42px", marginTop: "20px", display: "flex", alignItems: "center", justifyContent: "center", gap: "6px" }}
-                                                disabled={taskActionLoading || !pickForm.scannedBinCode || !pickForm.scannedProductSku}
+                                                style={{ ...styles.fullWidthBtn, background: "linear-gradient(135deg, #a855f7 0%, #7c3aed 100%)", marginTop: "16px" }}
+                                                onClick={handleConfirmPack}
+                                                disabled={taskActionLoading}
                                             >
-                                                <Send size={16} /> Commit Scan Pack
+                                                {taskActionLoading ? "Processing..." : "Confirm & Mark as Packed"}
                                             </button>
                                         </div>
-                                    </form>
-                                 </div>
+                                    ) : (orderDetails.status === "PACKED" && orderDetails.currentLocation === "Packed, Awaiting Staging") ? (
+                                        /* Step 3: Move to shipping zone and scan zone bin code */
+                                        <div style={{ display: "flex", flexDirection: "column", gap: "16px", marginTop: "12px" }}>
+                                            <div style={{ textAlign: "center", padding: "10px 0" }}>
+                                                <div style={{ background: "rgba(59, 130, 246, 0.1)", border: "1px solid rgba(59, 130, 246, 0.2)", borderRadius: "50%", width: "72px", height: "72px", display: "flex", alignItems: "center", justifyContent: "center", margin: "0 auto" }}>
+                                                    <Shuffle size={36} color="#60a5fa" />
+                                                </div>
+                                                <h3 style={{ fontSize: "18px", fontWeight: "800", marginTop: "10px" }}>Step 3: Relocate to Shipping Zone</h3>
+                                                <p style={{ color: "var(--text-secondary)", fontSize: "13px", margin: "6px auto 0 auto", maxWidth: "300px" }}>
+                                                    Move the packed container to the shipping zone. Scan the destination shipping bin code to stage the order.
+                                                </p>
+                                            </div>
+
+                                            {/* Camera Viewfinder */}
+                                            <div style={styles.scannerViewport}>
+                                                <div id="reader" style={styles.cameraVideo}></div>
+                                                <div style={styles.scanTargetOverlay}>
+                                                    <div style={styles.scanTargetBox}>
+                                                        <div style={styles.laserLine}></div>
+                                                    </div>
+                                                    <div style={styles.scanInstructionText}>
+                                                        POSITION SCANNER OVER SHIPPING BIN BARCODE
+                                                    </div>
+                                                </div>
+                                                
+                                                {/* Simulator overlay */}
+                                                <div style={styles.simulatorOverlays}>
+                                                    <button 
+                                                        type="button" 
+                                                        style={styles.simScanBtn}
+                                                        onClick={() => handleShippingScan("SHIP-A-01")}
+                                                    >
+                                                        Simulate Staging Bin Scan: SHIP-A-01
+                                                    </button>
+                                                    <button 
+                                                        type="button" 
+                                                        style={{ ...styles.simScanBtn, background: "rgba(16, 185, 129, 0.85)" }}
+                                                        onClick={() => handleShippingScan("SHIP-A-02")}
+                                                    >
+                                                        Simulate Staging Bin Scan: SHIP-A-02
+                                                    </button>
+                                                </div>
+                                            </div>
+
+                                            {/* Manual entry / Submit scan */}
+                                            <form onSubmit={(e) => {
+                                                e.preventDefault();
+                                                const val = e.target.binVal.value.trim();
+                                                if (val) {
+                                                    handleShippingScan(val);
+                                                    e.target.reset();
+                                                }
+                                            }} style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
+                                                <div style={styles.formGroup}>
+                                                    <label style={styles.formLabel}>Scanned Shipping Bin Code</label>
+                                                    <div style={{ display: "flex", gap: "8px" }}>
+                                                        <input 
+                                                            name="binVal"
+                                                            type="text" 
+                                                            className="input-field"
+                                                            placeholder="e.g. SHIP-A-01"
+                                                            required
+                                                        />
+                                                        <button 
+                                                            type="submit" 
+                                                            className="btn-primary" 
+                                                            style={{ height: "42px", padding: "0 16px" }}
+                                                            disabled={taskActionLoading}
+                                                        >
+                                                            Stage
+                                                        </button>
+                                                    </div>
+                                                </div>
+                                            </form>
+                                        </div>
+                                    ) : (orderDetails.status === "PACKED" && orderDetails.currentLocation !== "Packed, Awaiting Staging") ? (
+                                        /* Step 4: Dispatch/Ship order */
+                                        <div style={{ display: "flex", flexDirection: "column", gap: "16px", marginTop: "12px", textAlign: "center", padding: "20px 0" }}>
+                                            <div style={{ background: "rgba(16, 185, 129, 0.1)", border: "1px solid rgba(16, 185, 129, 0.2)", borderRadius: "50%", width: "72px", height: "72px", display: "flex", alignItems: "center", justifyContent: "center", margin: "0 auto" }}>
+                                                <CheckCircle size={36} color="#10b981" />
+                                            </div>
+                                            <h3 style={{ fontSize: "18px", fontWeight: "800", marginTop: "10px" }}>Step 4: Ready for Dispatch</h3>
+                                            <div style={{ background: "rgba(255, 255, 255, 0.03)", border: "1px solid var(--glass-border)", padding: "14px", borderRadius: "12px", margin: "8px 0" }}>
+                                                <span style={{ fontSize: "12px", color: "var(--text-secondary)" }}>STAGED LOCATION:</span>
+                                                <span style={{ display: "block", fontSize: "18px", fontWeight: "800", color: "#60a5fa", fontFamily: "monospace", marginTop: "4px" }}>{orderDetails.currentLocation}</span>
+                                            </div>
+                                            <p style={{ color: "var(--text-secondary)", fontSize: "14px", lineHeight: "1.5" }}>
+                                                Order #{orderDetails.orderNumber} is staged at the shipping bay. Click below once the carrier has loaded the parcel.
+                                            </p>
+                                            <button 
+                                                className="btn-primary" 
+                                                style={{ ...styles.fullWidthBtn, background: "linear-gradient(135deg, #10b981 0%, #059669 100%)", marginTop: "16px" }}
+                                                onClick={handleConfirmShip}
+                                                disabled={taskActionLoading}
+                                            >
+                                                {taskActionLoading ? "Processing..." : "Dispatch & Ship Order"}
+                                            </button>
+                                        </div>
+                                    ) : orderDetails.status === "SHIPPED" ? (
+                                        /* Step 5: Shipped success */
+                                        <div style={{ display: "flex", flexDirection: "column", gap: "16px", marginTop: "12px", textAlign: "center", padding: "20px 0" }}>
+                                            <div style={{ background: "rgba(16, 185, 129, 0.15)", border: "1px solid rgba(16, 185, 129, 0.3)", borderRadius: "50%", width: "76px", height: "76px", display: "flex", alignItems: "center", justifyContent: "center", margin: "0 auto", boxShadow: "0 0 20px rgba(16, 185, 129, 0.2)" }}>
+                                                <Check size={40} color="#34d399" />
+                                            </div>
+                                            <h3 style={{ fontSize: "18px", fontWeight: "800", marginTop: "10px", color: "#34d399" }}>Order Shipped</h3>
+                                            <p style={{ color: "var(--text-secondary)", fontSize: "14px", lineHeight: "1.5" }}>
+                                                Order #{orderDetails.orderNumber} is fully dispatched and out of the warehouse. 
+                                                Complete your active task to mark this operations unit as resolved.
+                                            </p>
+                                            <button 
+                                                className="btn-secondary" 
+                                                style={{ ...styles.fullWidthBtn, color: "var(--success)", borderColor: "rgba(16, 185, 129, 0.4)", marginTop: "16px" }}
+                                                onClick={handleCompleteTask}
+                                                disabled={taskActionLoading}
+                                            >
+                                                <CheckCircle size={18} /> Complete Active Task
+                                            </button>
+                                        </div>
+                                    ) : (
+                                        <div style={styles.standbyView}>
+                                            <Activity size={48} color="var(--text-secondary)" />
+                                            <p style={{ marginTop: "16px" }}>Order Status: {orderDetails.status}</p>
+                                        </div>
+                                    )
+                                )
                             ) : currentTask && currentTask.type === "PUTAWAY" && currentTask.status === "IN_PROGRESS" ? (
                                 <div style={{ display: "flex", flexDirection: "column", gap: "16px", marginTop: "12px" }}>
                                     

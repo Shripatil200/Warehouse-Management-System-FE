@@ -26,6 +26,8 @@ export default function Warehouse() {
     const [selectedZone, setSelectedZone] = useState(null);
     const [selectedAisle, setSelectedAisle] = useState(null);
     const [selectedBin, setSelectedBin] = useState(null);
+    const [binPage, setBinPage] = useState(0);
+    const [totalBinPages, setTotalBinPages] = useState(1);
 
     const [showModal, setShowModal] = useState(false);
     const [addContext, setAddContext] = useState(null);
@@ -51,15 +53,27 @@ export default function Warehouse() {
             sensitivity: "base",
         });
 
-    const fetchBinsByAisle = async (aisleId) => {
-        if (!aisleId) return [];
+    const fetchBinsByAisle = async (aisleId, pageNum = 0) => {
+        if (!aisleId) return { content: [], totalPages: 1 };
         try {
-            const res = await getBinsByAisle(aisleId);
-            return res.content || [];
+            const res = await getBinsByAisle(aisleId, pageNum, 12);
+            return {
+                content: res.content || [],
+                totalPages: res.page?.totalPages !== undefined ? res.page.totalPages : (res.totalPages || 1)
+            };
         } catch (err) {
             console.error("Error fetching bins:", err);
-            return [];
+            return { content: [], totalPages: 1 };
         }
+    };
+
+    const handleBinPageChange = async (newPage) => {
+        if (!selectedAisle) return;
+        setBinPage(newPage);
+        const binsData = await fetchBinsByAisle(selectedAisle.id, newPage);
+        setTotalBinPages(binsData.totalPages);
+        setSelectedAisle(prev => ({ ...prev, bins: binsData.content }));
+        setSelectedBin(binsData.content[0] || null);
     };
 
     const fetchLayout = async () => {
@@ -80,13 +94,17 @@ export default function Warehouse() {
         const aisle = aislesSorted.find((a) => a.id === prevAisleId) || aislesSorted[0] || null;
 
         if (aisle) {
-            const bins = await fetchBinsByAisle(aisle.id);
-            setSelectedAisle({ ...aisle, bins });
-            const selected = bins.find((b) => b.id === prevBinId) || bins[0] || null;
+            setBinPage(0);
+            const binsData = await fetchBinsByAisle(aisle.id, 0);
+            setTotalBinPages(binsData.totalPages);
+            setSelectedAisle({ ...aisle, bins: binsData.content });
+            const selected = binsData.content.find((b) => b.id === prevBinId) || binsData.content[0] || null;
             setSelectedBin(selected);
         } else {
             setSelectedAisle(null);
             setSelectedBin(null);
+            setBinPage(0);
+            setTotalBinPages(1);
         }
     };
 
@@ -243,12 +261,16 @@ export default function Warehouse() {
                                 setSelectedZone(z);
                                 const firstAisle = [...(z.aisles || [])].sort((a, b) => naturalSort(a, b, "code"))[0];
                                 if (firstAisle) {
-                                    const bins = await fetchBinsByAisle(firstAisle.id);
-                                    setSelectedAisle({ ...firstAisle, bins });
-                                    setSelectedBin(bins[0] || null);
+                                    setBinPage(0);
+                                    const binsData = await fetchBinsByAisle(firstAisle.id, 0);
+                                    setTotalBinPages(binsData.totalPages);
+                                    setSelectedAisle({ ...firstAisle, bins: binsData.content });
+                                    setSelectedBin(binsData.content[0] || null);
                                 } else {
                                     setSelectedAisle(null);
                                     setSelectedBin(null);
+                                    setBinPage(0);
+                                    setTotalBinPages(1);
                                 }
                             }}
                         />
@@ -268,9 +290,11 @@ export default function Warehouse() {
                             isSelected={selectedAisle?.id === a.id}
                             filledSpace={a.totalCapacity > 0 ? Math.round((a.currentOccupancy / a.totalCapacity) * 100) : 0}
                             onClick={async () => {
-                                const bins = await fetchBinsByAisle(a.id);
-                                setSelectedAisle({ ...a, bins });
-                                setSelectedBin(bins[0] || null);
+                                setBinPage(0);
+                                const binsData = await fetchBinsByAisle(a.id, 0);
+                                setTotalBinPages(binsData.totalPages);
+                                setSelectedAisle({ ...a, bins: binsData.content });
+                                setSelectedBin(binsData.content[0] || null);
                             }}
                         />
                     ))}
@@ -283,7 +307,17 @@ export default function Warehouse() {
                     )}
                 </Column>
 
-                <Column title="3. Bins" icon={<Layers size={18} />}>
+                <Column 
+                    title="3. Bins" 
+                    icon={<Layers size={18} />}
+                    footer={selectedAisle && totalBinPages > 1 && (
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                            <button className="btn-secondary" style={{ padding: '4px 10px', fontSize: '12px' }} disabled={binPage === 0} onClick={() => handleBinPageChange(binPage - 1)}>Prev</button>
+                            <span style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>Page {binPage + 1} of {totalBinPages}</span>
+                            <button className="btn-secondary" style={{ padding: '4px 10px', fontSize: '12px' }} disabled={binPage + 1 >= totalBinPages} onClick={() => handleBinPageChange(binPage + 1)}>Next</button>
+                        </div>
+                    )}
+                >
                     {bins.map((b) => (
                         <SquareBox
                             key={b.id}
@@ -317,14 +351,17 @@ export default function Warehouse() {
     );
 }
 
-function Column({ title, children, icon }) {
+function Column({ title, children, footer, icon }) {
     return (
         <div className="glass-panel" style={styles.column}>
-            <div style={styles.columnHeader}>
-                <div style={styles.iconWrapper}>{icon}</div>
-                <h3 style={styles.columnTitle}>{title}</h3>
+            <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '16px' }}>
+                <div style={styles.columnHeader}>
+                    <div style={styles.iconWrapper}>{icon}</div>
+                    <h3 style={styles.columnTitle}>{title}</h3>
+                </div>
+                <div style={styles.grid}>{children}</div>
             </div>
-            <div style={styles.grid}>{children}</div>
+            {footer && <div style={{ marginTop: 'auto', paddingTop: '16px', borderTop: '1px solid rgba(255,255,255,0.05)' }}>{footer}</div>}
         </div>
     );
 }

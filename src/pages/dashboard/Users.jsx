@@ -31,7 +31,7 @@ export default function Users() {
         name: "",
         email: "",
         contactNumber: "",
-        role: "EMPLOYEE",
+        role: "OPERATOR",
     });
 
     const user = JSON.parse(localStorage.getItem("user") || "{}");
@@ -92,7 +92,7 @@ export default function Users() {
             name: "",
             email: "",
             contactNumber: "",
-            role: "EMPLOYEE",
+            role: "OPERATOR",
         });
     };
 
@@ -101,7 +101,7 @@ export default function Users() {
             name: u.name || "",
             email: u.email || "",
             contactNumber: u.contactNumber || "",
-            role: u.role || "EMPLOYEE",
+            role: u.role || "OPERATOR",
         });
         setEditingUser(u);
         setShowModal(true);
@@ -134,7 +134,6 @@ export default function Users() {
                         onChange={(e) => setFormData({ ...formData, role: e.target.value })}
                         style={{ width: "100%", padding: "12px", background: "var(--bg-primary)" }}
                     >
-                        <option value="EMPLOYEE">EMPLOYEE</option>
                         <option value="OPERATOR">OPERATOR</option>
                         <option value="MANAGER">MANAGER</option>
                         <option value="ADMIN">ADMIN</option>
@@ -229,7 +228,6 @@ export default function Users() {
                             style={styles.filterSelect}
                         >
                             <option value="">All Roles</option>
-                            <option value="EMPLOYEE">EMPLOYEE</option>
                             <option value="OPERATOR">OPERATOR</option>
                             <option value="MANAGER">MANAGER</option>
                             <option value="ADMIN">ADMIN</option>
