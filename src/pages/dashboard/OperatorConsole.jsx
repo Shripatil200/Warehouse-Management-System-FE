@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from "react";
-import { Html5Qrcode } from "html5-qrcode";
+import { Html5Qrcode, Html5QrcodeSupportedFormats } from "html5-qrcode";
 import { 
     Play, CheckCircle, AlertTriangle, AlertCircle, RefreshCw, 
     Send, Smartphone, Activity, Key, LogOut, Check, ArrowRight, Layers, Bell, Package, HelpCircle,
@@ -11,6 +11,17 @@ import { getPurchaseOrderById } from "../../services/purchaseOrderService";
 import { transferStock, getProducts } from "../../services/inventoryService";
 import { getProductBarcodeUrl } from "../../services/barcodeService";
 import Snackbar from "../../components/Snackbar";
+
+const BarcodeScanner = ({ onStart, onStop }) => {
+    useEffect(() => {
+        onStart();
+        return () => {
+            onStop();
+        };
+    }, []); // Mount/unmount ONLY
+
+    return <div id="reader" style={styles.cameraVideo}></div>;
+};
 
 export default function OperatorConsole() {
     // Navigation tab state: 'TASK', 'SCANNER', 'TRANSFER', 'BARCODES'
@@ -87,14 +98,7 @@ export default function OperatorConsole() {
         };
     }, []);
 
-    // Camera side-effects when switching tabs
-    useEffect(() => {
-        if (activeTab === "SCANNER") {
-            startCamera();
-        } else {
-            stopCamera();
-        }
-    }, [activeTab]);
+
 
     // Poll pending tasks when operator has no active task and tab is TASK
     useEffect(() => {
@@ -213,6 +217,18 @@ export default function OperatorConsole() {
                 }
             });
 
+            es.addEventListener("TASK_CREATED", (e) => {
+                try {
+                    const task = JSON.parse(e.data);
+                    addNotification("New Queue Task Available", `New ${task.type} task is available in the queue.`, "info");
+                    showSnackbar(`New ${task.type} Task Available!`, "info");
+                    playSound("success");
+                    loadPendingQueue(); // Refresh queue view
+                } catch (err) {
+                    console.error("Error parsing created task:", err);
+                }
+            });
+
             es.onerror = () => {
                 setSseStatus("ERROR");
                 addNotification("Connection Dropped", "SSE stream failed. Reconnecting in background.", "warning");
@@ -275,7 +291,7 @@ export default function OperatorConsole() {
             showSnackbar("Task started! Secure scanning active.", "success");
             playSound("success");
         } catch (err) {
-            showSnackbar(err.response?.data?.message || "Failed to start task", "error");
+            showSnackbar(err.message || err.response?.data?.message || "Failed to start task", "error");
             playSound("error");
         } finally {
             setTaskActionLoading(false);
@@ -295,7 +311,7 @@ export default function OperatorConsole() {
             // Sync registry
             setTimeout(loadActiveTask, 1000);
         } catch (err) {
-            showSnackbar(err.response?.data?.message || "Failed to mark task complete", "error");
+            showSnackbar(err.message || err.response?.data?.message || "Failed to mark task complete", "error");
             playSound("error");
         } finally {
             setTaskActionLoading(false);
@@ -317,7 +333,7 @@ export default function OperatorConsole() {
                 fetchPurchaseOrder(res.data.sourcePurchaseOrderId);
             }
         } catch (err) {
-            showSnackbar(err.response?.data?.message || "Failed to claim task", "error");
+            showSnackbar(err.message || err.response?.data?.message || "Failed to claim task", "error");
             playSound("error");
         } finally {
             setTaskActionLoading(false);
@@ -336,7 +352,7 @@ export default function OperatorConsole() {
             playSound("success");
             loadPendingQueue();
         } catch (err) {
-            showSnackbar(err.response?.data?.message || "Failed to put task on hold", "error");
+            showSnackbar(err.message || err.response?.data?.message || "Failed to put task on hold", "error");
             playSound("error");
         } finally {
             setTaskActionLoading(false);
@@ -372,8 +388,8 @@ export default function OperatorConsole() {
             // Reload order to reflect current status
             fetchOrder(currentTask.sourceOrderId);
         } catch (err) {
-            addNotification("Scan Mismatch", err.response?.data?.message || err.message || "Incorrect item or bin scanned", "error");
-            showSnackbar(err.response?.data?.message || err.message || "Scan verification mismatch", "error");
+            addNotification("Scan Mismatch", err.message || err.response?.data?.message || "Incorrect item or bin scanned", "error");
+            showSnackbar(err.message || err.response?.data?.message || "Scan verification mismatch", "error");
             playSound("error");
         } finally {
             setTaskActionLoading(false);
@@ -391,7 +407,7 @@ export default function OperatorConsole() {
             playSound("success");
             fetchOrder(currentTask.sourceOrderId);
         } catch (err) {
-            showSnackbar(err.response?.data?.message || "Failed to update status to PACKED", "error");
+            showSnackbar(err.message || err.response?.data?.message || "Failed to update status to PACKED", "error");
             playSound("error");
         } finally {
             setTaskActionLoading(false);
@@ -409,8 +425,8 @@ export default function OperatorConsole() {
             playSound("success");
             fetchOrder(currentTask.sourceOrderId);
         } catch (err) {
-            addNotification("Staging Failed", err.response?.data?.message || err.message, "error");
-            showSnackbar(err.response?.data?.message || "Invalid shipping bin scan", "error");
+            addNotification("Staging Failed", err.message || err.response?.data?.message, "error");
+            showSnackbar(err.message || err.response?.data?.message || "Invalid shipping bin scan", "error");
             playSound("error");
         } finally {
             setTaskActionLoading(false);
@@ -428,7 +444,7 @@ export default function OperatorConsole() {
             playSound("success");
             fetchOrder(currentTask.sourceOrderId);
         } catch (err) {
-            showSnackbar(err.response?.data?.message || "Failed to ship order", "error");
+            showSnackbar(err.message || err.response?.data?.message || "Failed to ship order", "error");
             playSound("error");
         } finally {
             setTaskActionLoading(false);
@@ -457,8 +473,8 @@ export default function OperatorConsole() {
                 quantity: 1
             });
         } catch (err) {
-            addNotification("Transfer Error", err.response?.data?.message || err.message || "Failed to transfer item", "error");
-            showSnackbar(err.response?.data?.message || err.message || "Inventory transfer failed", "error");
+            addNotification("Transfer Error", err.message || err.response?.data?.message || "Failed to transfer item", "error");
+            showSnackbar(err.message || err.response?.data?.message || "Inventory transfer failed", "error");
             playSound("error");
         } finally {
             setTaskActionLoading(false);
@@ -525,30 +541,61 @@ export default function OperatorConsole() {
             }
 
             if (!html5QrcodeRef.current) {
-                html5QrcodeRef.current = new Html5Qrcode("reader");
+                html5QrcodeRef.current = new Html5Qrcode("reader", {
+                    formatsToSupport: [
+                        Html5QrcodeSupportedFormats.CODE_128,
+                        Html5QrcodeSupportedFormats.CODE_39,
+                        Html5QrcodeSupportedFormats.EAN_13,
+                        Html5QrcodeSupportedFormats.EAN_8,
+                        Html5QrcodeSupportedFormats.UPC_A,
+                        Html5QrcodeSupportedFormats.UPC_E
+                    ]
+                });
+            }
+
+            if (html5QrcodeRef.current.isScanning) {
+                return; // Already scanning
             }
             
             const config = { 
-                fps: 10, 
-                qrbox: (width, height) => {
-                    const size = Math.min(width, height) * 0.65;
-                    return { width: size, height: size };
-                }
+                fps: 15, 
+                aspectRatio: 1.777778
             };
 
-            await html5QrcodeRef.current.start(
-                { facingMode: "environment" },
-                config,
-                (decodedText) => {
-                    handleBarcodeScanned(decodedText);
-                },
-                (errorMessage) => {
-                    // Ignore scanner frame errors (standard html5-qrcode behavior)
-                }
-            );
-            setCameraActive(true);
+            // Retrieve available cameras
+            const devices = await Html5Qrcode.getCameras();
+            if (devices && devices.length > 0) {
+                // Look for back camera
+                const backCamera = devices.find(device => 
+                    device.label.toLowerCase().includes("back") || 
+                    device.label.toLowerCase().includes("environment") ||
+                    device.label.toLowerCase().includes("rear")
+                );
+                const cameraId = backCamera ? backCamera.id : devices[0].id;
+                
+                await html5QrcodeRef.current.start(
+                    cameraId,
+                    config,
+                    (decodedText) => {
+                        handleBarcodeScanned(decodedText);
+                    },
+                    (errorMessage) => {}
+                );
+                setCameraActive(true);
+            } else {
+                // Try starting with facingMode constraint if no devices returned
+                await html5QrcodeRef.current.start(
+                    { facingMode: "environment" },
+                    config,
+                    (decodedText) => {
+                        handleBarcodeScanned(decodedText);
+                    },
+                    (errorMessage) => {}
+                );
+                setCameraActive(true);
+            }
         } catch (err) {
-            console.warn("Camera media access blocked or unavailable: using mock scanner viewport.", err);
+            console.error("Camera access failed:", err);
             setCameraActive(false);
         }
     };
@@ -567,17 +614,77 @@ export default function OperatorConsole() {
         setCameraActive(false);
     };
 
-    // Mock Scan Simulator Click handlers
-    const simulateScanBin = (code) => {
-        setPickForm(prev => ({ ...prev, scannedBinCode: code }));
-        addNotification("Scanned Bin Label", `Bin code captured: ${code}`, "info");
-        playSound("success");
+    const downscaleImage = (file, maxWidth = 800) => {
+        return new Promise((resolve) => {
+            const reader = new FileReader();
+            reader.onload = (event) => {
+                const img = new Image();
+                img.onload = () => {
+                    const canvas = document.createElement("canvas");
+                    let width = img.width;
+                    let height = img.height;
+
+                    if (width > maxWidth) {
+                        height = Math.round((height * maxWidth) / width);
+                        width = maxWidth;
+                    }
+
+                    canvas.width = width;
+                    canvas.height = height;
+                    const ctx = canvas.getContext("2d");
+                    ctx.drawImage(img, 0, 0, width, height);
+
+                    canvas.toBlob((blob) => {
+                        const resizedFile = new File([blob], file.name, {
+                            type: "image/jpeg",
+                            lastModified: Date.now()
+                        });
+                        resolve(resizedFile);
+                    }, "image/jpeg", 0.8);
+                };
+                img.src = event.target.result;
+            };
+            reader.readAsDataURL(file);
+        });
     };
 
-    const simulateScanProduct = (sku) => {
-        setPickForm(prev => ({ ...prev, scannedProductSku: sku }));
-        addNotification("Scanned Product SKU", `SKU captured: ${sku}`, "info");
-        playSound("success");
+    const handleFileScan = async (e) => {
+        const file = e.target.files[0];
+        if (!file) return;
+
+        addNotification("Processing Image", "Optimizing image size...", "info");
+        showSnackbar("Optimizing image...", "info");
+
+        try {
+            const optimizedFile = await downscaleImage(file, 800);
+            
+            addNotification("Processing Image", "Decoding barcode...", "info");
+            showSnackbar("Scanning photo...", "info");
+
+            // Instantiate temporary scanner on the hidden scan container
+            const tempScanner = new Html5Qrcode("reader-file-scan-temp", {
+                formatsToSupport: [
+                    Html5QrcodeSupportedFormats.CODE_128,
+                    Html5QrcodeSupportedFormats.CODE_39,
+                    Html5QrcodeSupportedFormats.EAN_13,
+                    Html5QrcodeSupportedFormats.EAN_8,
+                    Html5QrcodeSupportedFormats.UPC_A,
+                    Html5QrcodeSupportedFormats.UPC_E
+                ]
+            });
+            const decodedText = await tempScanner.scanFile(optimizedFile, false);
+            
+            // Process the scanned text
+            handleBarcodeScanned(decodedText);
+            addNotification("File Scan Success", `Decoded barcode: ${decodedText}`, "success");
+            showSnackbar(`Successfully scanned: ${decodedText}`, "success");
+            playSound("success");
+        } catch (err) {
+            console.error("File scan failed:", err);
+            addNotification("Scan Failed", "No barcode detected. Try taking a closer, clear, and well-lit photo.", "error");
+            showSnackbar("No barcode found in photo", "error");
+            playSound("error");
+        }
     };
 
     const showSnackbar = (message, type = "success") => {
@@ -962,10 +1069,9 @@ export default function OperatorConsole() {
                                     (orderDetails.status === "PENDING" || orderDetails.status === "PICKING") ? (
                                         /* Step 1: Picking scan verification */
                                         <div style={{ display: "flex", flexDirection: "column", gap: "16px", marginTop: "12px" }}>
-                                            
-                                            {/* Simulated Camera Viewfinder */}
+                                            {/* Camera Viewfinder */}
                                             <div style={styles.scannerViewport}>
-                                                <div id="reader" style={styles.cameraVideo}></div>
+                                                <BarcodeScanner onStart={startCamera} onStop={stopCamera} />
                                                 <div style={styles.scanTargetOverlay}>
                                                     <div style={styles.scanTargetBox}>
                                                         <div style={styles.laserLine}></div>
@@ -973,31 +1079,6 @@ export default function OperatorConsole() {
                                                     <div style={styles.scanInstructionText}>
                                                         {!pickForm.scannedBinCode ? "POSITION SCANNER OVER BIN BARCODE" : "POSITION SCANNER OVER SKU LABEL"}
                                                     </div>
-                                                </div>
-                                                
-                                                {/* Quick Simulator Buttons overlay */}
-                                                <div style={styles.simulatorOverlays}>
-                                                    {orderDetails?.items?.map((item) => (
-                                                        <div key={item.inventoryItemId} style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
-                                                            {!pickForm.scannedBinCode ? (
-                                                                <button 
-                                                                    type="button" 
-                                                                    style={styles.simScanBtn}
-                                                                    onClick={() => simulateScanBin(item.binCode)}
-                                                                >
-                                                                    Simulate Bin Scan: {item.binCode}
-                                                                </button>
-                                                            ) : !pickForm.scannedProductSku ? (
-                                                                <button 
-                                                                    type="button" 
-                                                                    style={{ ...styles.simScanBtn, background: "rgba(139, 92, 246, 0.85)" }}
-                                                                    onClick={() => simulateScanProduct(item.sku)}
-                                                                >
-                                                                    Simulate Product SKU Scan: {item.sku}
-                                                                </button>
-                                                            ) : null}
-                                                        </div>
-                                                    ))}
                                                 </div>
                                             </div>
 
@@ -1104,7 +1185,7 @@ export default function OperatorConsole() {
 
                                             {/* Camera Viewfinder */}
                                             <div style={styles.scannerViewport}>
-                                                <div id="reader" style={styles.cameraVideo}></div>
+                                                <BarcodeScanner onStart={startCamera} onStop={stopCamera} />
                                                 <div style={styles.scanTargetOverlay}>
                                                     <div style={styles.scanTargetBox}>
                                                         <div style={styles.laserLine}></div>
@@ -1112,24 +1193,6 @@ export default function OperatorConsole() {
                                                     <div style={styles.scanInstructionText}>
                                                         POSITION SCANNER OVER SHIPPING BIN BARCODE
                                                     </div>
-                                                </div>
-                                                
-                                                {/* Simulator overlay */}
-                                                <div style={styles.simulatorOverlays}>
-                                                    <button 
-                                                        type="button" 
-                                                        style={styles.simScanBtn}
-                                                        onClick={() => handleShippingScan("SHIP-A-01")}
-                                                    >
-                                                        Simulate Staging Bin Scan: SHIP-A-01
-                                                    </button>
-                                                    <button 
-                                                        type="button" 
-                                                        style={{ ...styles.simScanBtn, background: "rgba(16, 185, 129, 0.85)" }}
-                                                        onClick={() => handleShippingScan("SHIP-A-02")}
-                                                    >
-                                                        Simulate Staging Bin Scan: SHIP-A-02
-                                                    </button>
                                                 </div>
                                             </div>
 
@@ -1740,6 +1803,60 @@ const styles = {
         background: "#020617",
         border: "1px solid rgba(255, 255, 255, 0.1)",
         boxShadow: "inset 0 4px 20px rgba(0,0,0,0.8)"
+    },
+
+    secureContextWarning: {
+        position: "absolute",
+        top: 0,
+        left: 0,
+        width: "100%",
+        height: "100%",
+        display: "flex",
+        flexDirection: "column",
+        justifyContent: "center",
+        alignItems: "center",
+        background: "rgba(15, 23, 42, 0.95)",
+        zIndex: 10,
+        padding: "16px",
+        boxSizing: "border-box"
+    },
+
+    insecureCaptureContainer: {
+        display: "flex",
+        flexDirection: "column",
+        alignItems: "center",
+        justifyContent: "center",
+        padding: "30px 16px",
+        background: "rgba(15, 23, 42, 0.4)",
+        border: "1px dashed rgba(255, 255, 255, 0.15)",
+        borderRadius: "16px",
+        textAlign: "center"
+    },
+
+    insecureIconCircle: {
+        width: "64px",
+        height: "64px",
+        borderRadius: "50%",
+        background: "rgba(59, 130, 246, 0.1)",
+        border: "1px solid rgba(59, 130, 246, 0.25)",
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        marginBottom: "8px"
+    },
+
+    captureBtnLabel: {
+        display: "inline-flex",
+        alignItems: "center",
+        justifyContent: "center",
+        gap: "8px",
+        padding: "10px 20px",
+        fontSize: "14px",
+        fontWeight: "700",
+        borderRadius: "10px",
+        cursor: "pointer",
+        transition: "all 0.15s",
+        marginTop: "8px"
     },
 
     cameraVideo: {
