@@ -1,14 +1,8 @@
 import axios from "axios";
 
-const getBaseUrl = () => {
-    const envUrl = import.meta.env.VITE_API_BASE_URL;
-    if (envUrl && envUrl.includes("localhost")) {
-        return envUrl.replace("localhost", window.location.hostname);
-    }
-    return envUrl;
-};
-
-const BASE_URL = getBaseUrl();
+// Use a relative path so all API calls go through the Vite dev-server proxy.
+// In production, set VITE_API_BASE_URL to your backend's full URL.
+const BASE_URL = import.meta.env.VITE_API_BASE_URL || "/api/v1";
 
 /* =========================
    🌐 PUBLIC API (NO TOKEN)
@@ -42,15 +36,24 @@ const handleResponse = (res) => ({
 });
 
 const handleError = (err) => {
+    // Force logout on expired/invalid token
     if (err.response?.status === 401) {
         localStorage.clear();
         window.location.href = "/login";
     }
 
-    return Promise.reject({
-        success: false,
-        message: err?.response?.data?.message || "Something went wrong",
-    });
+    // Build a real Error object so callers can always use err.message
+    // Priority: backend JSON message → backend plain-text body → network error → fallback
+    const backendMsg =
+        err?.response?.data?.message ||   // JSON body  { message: "..." }
+        (typeof err?.response?.data === "string" && err.response.data) || // plain string body
+        err?.message ||                    // network-level error (e.g. ERR_NETWORK)
+        "Something went wrong";
+
+    const error = new Error(backendMsg);
+    error.status = err?.response?.status;
+    error.data = err?.response?.data;
+    return Promise.reject(error);
 };
 
 PublicAPI.interceptors.response.use(handleResponse, handleError);

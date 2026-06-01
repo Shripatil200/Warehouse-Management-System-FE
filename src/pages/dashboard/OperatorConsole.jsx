@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from "react";
 import { Html5Qrcode, Html5QrcodeSupportedFormats } from "html5-qrcode";
-import { 
-    Play, CheckCircle, AlertTriangle, AlertCircle, RefreshCw, 
+import {
+    Play, CheckCircle, AlertTriangle, AlertCircle, RefreshCw,
     Send, Smartphone, Activity, Key, LogOut, Check, ArrowRight, Layers, Bell, Package, HelpCircle,
     ClipboardList, ScanLine, Shuffle, Barcode, Volume2, VolumeX, Camera, Download, Printer
 } from "lucide-react";
@@ -14,11 +14,14 @@ import Snackbar from "../../components/Snackbar";
 
 const BarcodeScanner = ({ onStart, onStop }) => {
     useEffect(() => {
-        onStart();
+        // Small delay ensures the DOM element is fully painted before html5-qrcode
+        // tries to attach to it — fixes "reader element not found" on first mount.
+        const timer = setTimeout(() => { onStart(); }, 100);
         return () => {
+            clearTimeout(timer);
             onStop();
         };
-    }, []); // Mount/unmount ONLY
+    }, []); // eslint-disable-line react-hooks/exhaustive-deps — mount/unmount ONLY
 
     return <div id="reader" style={styles.cameraVideo}></div>;
 };
@@ -26,7 +29,7 @@ const BarcodeScanner = ({ onStart, onStop }) => {
 export default function OperatorConsole() {
     // Navigation tab state: 'TASK', 'SCANNER', 'TRANSFER', 'BARCODES'
     const [activeTab, setActiveTab] = useState("TASK");
-    
+
     // Core states
     const [currentTask, setCurrentTask] = useState(null);
     const [orderDetails, setOrderDetails] = useState(null);
@@ -63,6 +66,22 @@ export default function OperatorConsole() {
         selectedItemId: ""
     });
 
+    // Keep refs of state to avoid stale closures in html5-qrcode camera callback
+    const pickFormRef = useRef(pickForm);
+    pickFormRef.current = pickForm;
+
+    const orderDetailsRef = useRef(orderDetails);
+    orderDetailsRef.current = orderDetails;
+
+    const currentTaskRef = useRef(currentTask);
+    currentTaskRef.current = currentTask;
+
+    const [activeScanField, setActiveScanField] = useState(null); // 'bin', 'product', 'shipping', or null
+    const activeScanFieldRef = useRef(activeScanField);
+    activeScanFieldRef.current = activeScanField;
+
+    const [shippingBinCode, setShippingBinCode] = useState("");
+
     // Relocation/Putaway transfer form state (Tab 3)
     const [transferForm, setTransferForm] = useState({
         sourceItemId: "",
@@ -76,7 +95,7 @@ export default function OperatorConsole() {
     const [barcodeLoading, setBarcodeLoading] = useState(false);
     const [barcodeSourceType, setBarcodeSourceType] = useState("MANUAL"); // 'MANUAL' or 'CHECKLIST'
     const [barcodeProduct, setBarcodeProduct] = useState(null); // stores current item details
-    
+
     // Camera streaming state
     const videoRef = useRef(null);
     const html5QrcodeRef = useRef(null);
@@ -122,7 +141,7 @@ export default function OperatorConsole() {
             if (res.data) {
                 setCurrentTask(res.data);
                 addNotification("Active Task Found", `Restored task ${res.data.type} from server.`, "success");
-                
+
                 // Fetch details based on task type
                 if (res.data.type === "PICKING" && res.data.sourceOrderId) {
                     fetchOrder(res.data.sourceOrderId);
@@ -179,10 +198,12 @@ export default function OperatorConsole() {
         setSseStatus("CONNECTING");
         const token = localStorage.getItem("token");
         // Connect to stream
-        const apiBaseUrl = import.meta.env.VITE_API_BASE_URL || `http://${window.location.hostname}:8080/api/v1`;
-        const resolvedBaseUrl = apiBaseUrl.includes("localhost") 
-            ? apiBaseUrl.replace("localhost", window.location.hostname) 
-            : apiBaseUrl;
+        const apiBaseUrl = import.meta.env.VITE_API_BASE_URL || "/api/v1";
+        const resolvedBaseUrl = apiBaseUrl.startsWith("/")
+            ? `${window.location.origin}${apiBaseUrl}`
+            : apiBaseUrl.includes("localhost")
+                ? apiBaseUrl.replace("localhost", window.location.hostname)
+                : apiBaseUrl;
         const sseUrl = `${resolvedBaseUrl}/tasks/stream?token=${token}`;
 
         try {
@@ -206,7 +227,7 @@ export default function OperatorConsole() {
                     addNotification("New Task Assigned!", `${task.type} assigned at location: ${task.sourceLocation}`, "info");
                     showSnackbar(`New ${task.type} Task Assigned!`, "info");
                     playSound("success");
-                    
+
                     if (task.type === "PICKING" && task.sourceOrderId) {
                         fetchOrder(task.sourceOrderId);
                     } else if (task.type === "PUTAWAY" && task.sourcePurchaseOrderId) {
@@ -326,7 +347,7 @@ export default function OperatorConsole() {
             addNotification("Task Claimed", `Successfully claimed task: ${res.data.type}`, "success");
             showSnackbar("Task claimed successfully!", "success");
             playSound("success");
-            
+
             if (res.data.type === "PICKING" && res.data.sourceOrderId) {
                 fetchOrder(res.data.sourceOrderId);
             } else if (res.data.type === "PUTAWAY" && res.data.sourcePurchaseOrderId) {
@@ -363,7 +384,7 @@ export default function OperatorConsole() {
     const handleVerifyPick = async (e) => {
         if (e) e.preventDefault();
         if (!currentTask || !currentTask.sourceOrderId) return;
-        
+
         setTaskActionLoading(true);
         try {
             await verifyAndPack({
@@ -416,14 +437,16 @@ export default function OperatorConsole() {
 
     // Staging shipping scan
     const handleShippingScan = async (binCode) => {
-        if (!currentTask || !currentTask.sourceOrderId) return;
+        const task = currentTaskRef.current;
+        if (!task || !task.sourceOrderId) return;
         setTaskActionLoading(true);
         try {
-            await recordShippingScan(currentTask.sourceOrderId, binCode);
+            await recordShippingScan(task.sourceOrderId, binCode);
             addNotification("Staged at Shipping", `Order staged in bin ${binCode}`, "success");
             showSnackbar(`Order staged at bin ${binCode}!`, "success");
             playSound("success");
-            fetchOrder(currentTask.sourceOrderId);
+            setShippingBinCode(""); // Clear scanned shipping bin code state
+            fetchOrder(task.sourceOrderId);
         } catch (err) {
             addNotification("Staging Failed", err.message || err.response?.data?.message, "error");
             showSnackbar(err.message || err.response?.data?.message || "Invalid shipping bin scan", "error");
@@ -510,23 +533,25 @@ export default function OperatorConsole() {
         const cleanText = decodedText.trim();
         if (!cleanText) return;
 
-        if (orderDetails && orderDetails.status === "PACKED" && orderDetails.currentLocation === "Packed, Awaiting Staging") {
-            handleShippingScan(cleanText);
-        } else {
-            // If we are waiting for a bin scan
-            if (!pickForm.scannedBinCode) {
-                setPickForm(prev => ({ ...prev, scannedBinCode: cleanText }));
-                addNotification("Scanned Bin Label", `Bin code captured: ${cleanText}`, "info");
-                playSound("success");
-                showSnackbar(`Bin scanned: ${cleanText}`, "success");
-            } 
-            // If the bin code is already scanned, but product SKU is not
-            else if (!pickForm.scannedProductSku) {
-                setPickForm(prev => ({ ...prev, scannedProductSku: cleanText }));
-                addNotification("Scanned Product SKU", `SKU captured: ${cleanText}`, "info");
-                playSound("success");
-                showSnackbar(`Product scanned: ${cleanText}`, "success");
-            }
+        const field = activeScanFieldRef.current;
+        if (field === "shipping") {
+            setShippingBinCode(cleanText);
+            addNotification("Scanned Shipping Bin", `Staging bin captured: ${cleanText}`, "info");
+            playSound("success");
+            showSnackbar(`Shipping bin scanned: ${cleanText}`, "success");
+            setActiveScanField(null); // Turn off camera
+        } else if (field === "bin") {
+            setPickForm(prev => ({ ...prev, scannedBinCode: cleanText }));
+            addNotification("Scanned Bin Label", `Bin code captured: ${cleanText}`, "info");
+            playSound("success");
+            showSnackbar(`Bin scanned: ${cleanText}`, "success");
+            setActiveScanField(null); // Turn off camera
+        } else if (field === "product") {
+            setPickForm(prev => ({ ...prev, scannedProductSku: cleanText }));
+            addNotification("Scanned Product SKU", `SKU captured: ${cleanText}`, "info");
+            playSound("success");
+            showSnackbar(`Product scanned: ${cleanText}`, "success");
+            setActiveScanField(null); // Turn off camera
         }
     };
 
@@ -536,79 +561,107 @@ export default function OperatorConsole() {
             // Ensure reader element is present in DOM before initializing
             const element = document.getElementById("reader");
             if (!element) {
-                console.warn("Reader element not mounted yet");
+                console.warn("Reader element not mounted yet — will retry");
                 return;
             }
 
-            if (!html5QrcodeRef.current) {
-                html5QrcodeRef.current = new Html5Qrcode("reader", {
-                    formatsToSupport: [
-                        Html5QrcodeSupportedFormats.CODE_128,
-                        Html5QrcodeSupportedFormats.CODE_39,
-                        Html5QrcodeSupportedFormats.EAN_13,
-                        Html5QrcodeSupportedFormats.EAN_8,
-                        Html5QrcodeSupportedFormats.UPC_A,
-                        Html5QrcodeSupportedFormats.UPC_E
-                    ]
-                });
+            // If an old instance exists and is scanning, nothing to do
+            if (html5QrcodeRef.current) {
+                try {
+                    if (html5QrcodeRef.current.isScanning) return;
+                } catch (_) { /* getState may throw if already cleared */ }
+                // Clean up stale instance before creating a new one
+                try { await html5QrcodeRef.current.clear(); } catch (_) { }
+                html5QrcodeRef.current = null;
             }
 
-            if (html5QrcodeRef.current.isScanning) {
-                return; // Already scanning
-            }
-            
-            const config = { 
-                fps: 15, 
-                aspectRatio: 1.777778
+            html5QrcodeRef.current = new Html5Qrcode("reader", {
+                formatsToSupport: [
+                    Html5QrcodeSupportedFormats.CODE_128,
+                    Html5QrcodeSupportedFormats.CODE_39,
+                    Html5QrcodeSupportedFormats.EAN_13,
+                    Html5QrcodeSupportedFormats.EAN_8,
+                    Html5QrcodeSupportedFormats.UPC_A,
+                    Html5QrcodeSupportedFormats.UPC_E
+                ],
+                verbose: false
+            });
+
+            const config = {
+                fps: 10,          // lower fps is more battery-friendly on phone
+                aspectRatio: 1.777778,
+                // Show the built-in torch button on supported phones
+                showTorchButtonIfSupported: true
             };
 
-            // Retrieve available cameras
-            const devices = await Html5Qrcode.getCameras();
-            if (devices && devices.length > 0) {
-                // Look for back camera
-                const backCamera = devices.find(device => 
-                    device.label.toLowerCase().includes("back") || 
-                    device.label.toLowerCase().includes("environment") ||
-                    device.label.toLowerCase().includes("rear")
-                );
-                const cameraId = backCamera ? backCamera.id : devices[0].id;
-                
-                await html5QrcodeRef.current.start(
-                    cameraId,
-                    config,
-                    (decodedText) => {
-                        handleBarcodeScanned(decodedText);
-                    },
-                    (errorMessage) => {}
-                );
-                setCameraActive(true);
-            } else {
-                // Try starting with facingMode constraint if no devices returned
-                await html5QrcodeRef.current.start(
-                    { facingMode: "environment" },
-                    config,
-                    (decodedText) => {
-                        handleBarcodeScanned(decodedText);
-                    },
-                    (errorMessage) => {}
-                );
-                setCameraActive(true);
+            // Try enumerating cameras first; fall back to facingMode on error
+            // (some browsers block getCameras until permission is granted)
+            let cameraStarted = false;
+            try {
+                const devices = await Html5Qrcode.getCameras();
+                if (devices && devices.length > 0) {
+                    const backCamera = devices.find(d =>
+                        /back|environment|rear/i.test(d.label)
+                    );
+                    const cameraId = backCamera ? backCamera.id : devices[0].id;
+                    await html5QrcodeRef.current.start(
+                        cameraId,
+                        config,
+                        (decodedText) => handleBarcodeScanned(decodedText),
+                        () => { } // per-frame decode errors are expected noise
+                    );
+                    cameraStarted = true;
+                }
+            } catch (enumErr) {
+                // getCameras may fail on first call if permission not yet granted;
+                // fall through to facingMode fallback below
+                console.warn("Camera enumeration failed, falling back to facingMode:", enumErr.message);
             }
+
+            if (!cameraStarted) {
+                // Fallback: let the browser pick the rear camera via constraint
+                await html5QrcodeRef.current.start(
+                    { facingMode: { ideal: "environment" } },
+                    config,
+                    (decodedText) => handleBarcodeScanned(decodedText),
+                    () => { }
+                );
+            }
+
+            setCameraActive(true);
         } catch (err) {
             console.error("Camera access failed:", err);
             setCameraActive(false);
+            // Give the user a visible error instead of silent failure
+            const reason = err?.message?.toLowerCase() || "";
+            if (reason.includes("permission") || reason.includes("notallowed")) {
+                showSnackbar("Camera permission denied. Please allow camera access in your browser settings.", "error");
+            } else if (reason.includes("https") || reason.includes("secure")) {
+                showSnackbar("Camera requires a secure (HTTPS) connection. Please use HTTPS.", "error");
+            } else {
+                showSnackbar("Could not open camera: " + (err?.message || "Unknown error"), "error");
+            }
+            // Clean up broken instance
+            if (html5QrcodeRef.current) {
+                try { await html5QrcodeRef.current.clear(); } catch (_) { }
+                html5QrcodeRef.current = null;
+            }
         }
     };
 
     const stopCamera = async () => {
         if (html5QrcodeRef.current) {
-            if (html5QrcodeRef.current.isScanning) {
-                try {
+            try {
+                if (html5QrcodeRef.current.isScanning) {
                     await html5QrcodeRef.current.stop();
-                } catch (err) {
-                    console.error("Failed to stop scanner cleanly:", err);
                 }
+            } catch (err) {
+                console.warn("Failed to stop scanner cleanly:", err);
             }
+            try {
+                // clear() removes the video element and releases the media stream track
+                await html5QrcodeRef.current.clear();
+            } catch (_) { }
             html5QrcodeRef.current = null;
         }
         setCameraActive(false);
@@ -657,7 +710,7 @@ export default function OperatorConsole() {
 
         try {
             const optimizedFile = await downscaleImage(file, 800);
-            
+
             addNotification("Processing Image", "Decoding barcode...", "info");
             showSnackbar("Scanning photo...", "info");
 
@@ -673,7 +726,7 @@ export default function OperatorConsole() {
                 ]
             });
             const decodedText = await tempScanner.scanFile(optimizedFile, false);
-            
+
             // Process the scanned text
             handleBarcodeScanned(decodedText);
             addNotification("File Scan Success", `Decoded barcode: ${decodedText}`, "success");
@@ -729,15 +782,15 @@ export default function OperatorConsole() {
                     <span style={styles.topBarTitle}>Operator Terminal</span>
                 </div>
                 <div style={styles.topBarRight}>
-                    <button 
-                        style={styles.soundToggle} 
+                    <button
+                        style={styles.soundToggle}
                         onClick={() => setSoundEnabled(prev => !prev)}
                         title={soundEnabled ? "Disable beep sound" : "Enable beep sound"}
                     >
                         {soundEnabled ? <Volume2 size={18} color="#10b981" /> : <VolumeX size={18} color="#ef4444" />}
                     </button>
-                    <span style={{ 
-                        ...styles.statusBadge, 
+                    <span style={{
+                        ...styles.statusBadge,
                         borderColor: sseStatus === "CONNECTED" ? "#10b981" : sseStatus === "CONNECTING" ? "#f59e0b" : "#ef4444",
                         color: sseStatus === "CONNECTED" ? "#10b981" : sseStatus === "CONNECTING" ? "#f59e0b" : "#ef4444",
                         background: sseStatus === "CONNECTED" ? "rgba(16, 185, 129, 0.1)" : sseStatus === "CONNECTING" ? "rgba(245, 158, 11, 0.1)" : "rgba(239, 68, 68, 0.1)"
@@ -752,7 +805,7 @@ export default function OperatorConsole() {
 
             {/* Scrollable View Area */}
             <div style={styles.mainScrollable}>
-                
+
                 {/* 📋 TAB 1: ACTIVE TASK */}
                 {activeTab === "TASK" && (
                     <div style={styles.tabContent} className="animate-fade-in">
@@ -807,16 +860,16 @@ export default function OperatorConsole() {
                                     <div style={{ marginTop: "24px" }}>
                                         {currentTask.status === "ASSIGNED" ? (
                                             <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
-                                                <button 
-                                                    className="btn-primary" 
+                                                <button
+                                                    className="btn-primary"
                                                     style={styles.fullWidthBtn}
                                                     onClick={handleStartTask}
                                                     disabled={taskActionLoading}
                                                 >
                                                     <Play size={18} /> Start Work Operation
                                                 </button>
-                                                <button 
-                                                    className="btn-secondary" 
+                                                <button
+                                                    className="btn-secondary"
                                                     style={{ ...styles.fullWidthBtn, color: "#f59e0b", borderColor: "rgba(245, 158, 11, 0.4)" }}
                                                     onClick={handleHoldTask}
                                                     disabled={taskActionLoading}
@@ -826,24 +879,24 @@ export default function OperatorConsole() {
                                             </div>
                                         ) : (
                                             <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
-                                                <button 
-                                                    className="btn-primary" 
+                                                <button
+                                                    className="btn-primary"
                                                     style={{ ...styles.fullWidthBtn, background: "var(--accent-gradient)" }}
                                                     onClick={() => setActiveTab("SCANNER")}
                                                 >
                                                     <ScanLine size={18} /> Go to Scan Verification
                                                 </button>
                                                 <div style={{ display: "flex", gap: "10px" }}>
-                                                    <button 
-                                                        className="btn-secondary" 
+                                                    <button
+                                                        className="btn-secondary"
                                                         style={{ flex: 1, color: "var(--success)", borderColor: "rgba(16, 185, 129, 0.4)" }}
                                                         onClick={handleCompleteTask}
                                                         disabled={taskActionLoading}
                                                     >
                                                         <CheckCircle size={18} /> Complete Task
                                                     </button>
-                                                    <button 
-                                                        className="btn-secondary" 
+                                                    <button
+                                                        className="btn-secondary"
                                                         style={{ flex: 1, color: "#f59e0b", borderColor: "rgba(245, 158, 11, 0.4)" }}
                                                         onClick={handleHoldTask}
                                                         disabled={taskActionLoading}
@@ -870,10 +923,10 @@ export default function OperatorConsole() {
                                         <div style={styles.checklistFeed}>
                                             {currentTask.type === "PUTAWAY" ? (
                                                 orderDetails.items?.map((item) => (
-                                                    <div 
-                                                        key={item.sku} 
-                                                        style={{ 
-                                                            ...styles.checklistItem, 
+                                                    <div
+                                                        key={item.sku}
+                                                        style={{
+                                                            ...styles.checklistItem,
                                                             borderColor: "var(--glass-border)",
                                                             background: "transparent"
                                                         }}
@@ -887,8 +940,8 @@ export default function OperatorConsole() {
                                                             <span>Zone: RECEIVING -{">"} BULK</span>
                                                         </div>
                                                         <div style={{ display: "flex", justifyContent: "flex-end", marginTop: "8px" }}>
-                                                            <button 
-                                                                className="btn-secondary" 
+                                                            <button
+                                                                className="btn-secondary"
                                                                 style={{ padding: "4px 8px", fontSize: "11px", display: "flex", alignItems: "center", gap: "4px", cursor: "pointer" }}
                                                                 onClick={() => {
                                                                     setBarcodeSku(item.sku);
@@ -905,10 +958,10 @@ export default function OperatorConsole() {
                                                 ))
                                             ) : (
                                                 orderDetails.items?.map((item) => (
-                                                    <div 
-                                                        key={item.inventoryItemId} 
-                                                        style={{ 
-                                                            ...styles.checklistItem, 
+                                                    <div
+                                                        key={item.inventoryItemId}
+                                                        style={{
+                                                            ...styles.checklistItem,
                                                             borderColor: pickForm.selectedItemId === item.inventoryItemId ? "var(--accent-primary)" : "var(--glass-border)",
                                                             background: pickForm.selectedItemId === item.inventoryItemId ? "rgba(59, 130, 246, 0.08)" : "transparent"
                                                         }}
@@ -936,8 +989,8 @@ export default function OperatorConsole() {
                                             <ClipboardList size={18} color="var(--accent-primary)" />
                                             <span style={styles.cardTitle}>Your Task Queue</span>
                                         </div>
-                                        <button 
-                                            style={styles.inlineRefreshBtn} 
+                                        <button
+                                            style={styles.inlineRefreshBtn}
                                             onClick={loadPendingQueue}
                                             disabled={pendingLoading}
                                         >
@@ -960,23 +1013,23 @@ export default function OperatorConsole() {
                                     ) : (
                                         <div style={styles.queueList}>
                                             {pendingTasks.map((task) => (
-                                                <div 
-                                                    key={task.taskId} 
+                                                <div
+                                                    key={task.taskId}
                                                     style={styles.queueItem}
                                                 >
                                                     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start" }}>
                                                         <div>
-                                                            <span style={{ 
-                                                                fontWeight: "700", 
-                                                                color: "var(--accent-primary)", 
-                                                                fontSize: "14px" 
+                                                            <span style={{
+                                                                fontWeight: "700",
+                                                                color: "var(--accent-primary)",
+                                                                fontSize: "14px"
                                                             }}>
                                                                 {task.type}
                                                             </span>
-                                                            <span style={{ 
-                                                                fontSize: "11px", 
-                                                                color: "var(--text-secondary)", 
-                                                                marginLeft: "8px" 
+                                                            <span style={{
+                                                                fontSize: "11px",
+                                                                color: "var(--text-secondary)",
+                                                                marginLeft: "8px"
                                                             }}>
                                                                 #{task.taskId.slice(0, 6)}
                                                             </span>
@@ -1001,8 +1054,8 @@ export default function OperatorConsole() {
                                                         )}
                                                     </div>
 
-                                                    <button 
-                                                        className="btn-primary" 
+                                                    <button
+                                                        className="btn-primary"
                                                         style={{ ...styles.fullWidthBtn, marginTop: "12px", padding: "6px 12px", fontSize: "13px" }}
                                                         onClick={() => handleClaimTask(task.taskId)}
                                                         disabled={taskActionLoading}
@@ -1070,27 +1123,29 @@ export default function OperatorConsole() {
                                         /* Step 1: Picking scan verification */
                                         <div style={{ display: "flex", flexDirection: "column", gap: "16px", marginTop: "12px" }}>
                                             {/* Camera Viewfinder */}
-                                            <div style={styles.scannerViewport}>
-                                                <BarcodeScanner onStart={startCamera} onStop={stopCamera} />
-                                                <div style={styles.scanTargetOverlay}>
-                                                    <div style={styles.scanTargetBox}>
-                                                        <div style={styles.laserLine}></div>
-                                                    </div>
-                                                    <div style={styles.scanInstructionText}>
-                                                        {!pickForm.scannedBinCode ? "POSITION SCANNER OVER BIN BARCODE" : "POSITION SCANNER OVER SKU LABEL"}
+                                            {activeScanField && (activeScanField === "bin" || activeScanField === "product") && (
+                                                <div style={styles.scannerViewport}>
+                                                    <BarcodeScanner key={activeScanField} onStart={startCamera} onStop={stopCamera} />
+                                                    <div style={styles.scanTargetOverlay}>
+                                                        <div style={styles.scanTargetBox}>
+                                                            <div style={styles.laserLine}></div>
+                                                        </div>
+                                                        <div style={styles.scanInstructionText}>
+                                                            {activeScanField === "bin" ? "POSITION SCANNER OVER BIN BARCODE" : "POSITION SCANNER OVER SKU LABEL"}
+                                                        </div>
                                                     </div>
                                                 </div>
-                                            </div>
+                                            )}
 
                                             {/* Scan results and validation */}
                                             <form onSubmit={handleVerifyPick} style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
                                                 {orderDetails && (
                                                     <div style={styles.targetHelperText}>
-                                                        <span style={{ color: "var(--text-secondary)" }}>Target Bin:</span> 
+                                                        <span style={{ color: "var(--text-secondary)" }}>Target Bin:</span>
                                                         <span style={{ fontWeight: "700", color: "#f59e0b", marginLeft: "4px" }}>
                                                             {orderDetails.items?.find(i => i.inventoryItemId === pickForm.selectedItemId)?.binCode || "No Active Bin"}
                                                         </span>
-                                                        <span style={{ color: "var(--text-secondary)", marginLeft: "12px" }}>Target SKU:</span> 
+                                                        <span style={{ color: "var(--text-secondary)", marginLeft: "12px" }}>Target SKU:</span>
                                                         <span style={{ fontWeight: "700", color: "#3b82f6", marginLeft: "4px" }}>
                                                             {orderDetails.items?.find(i => i.inventoryItemId === pickForm.selectedItemId)?.sku || "No SKU"}
                                                         </span>
@@ -1100,14 +1155,23 @@ export default function OperatorConsole() {
                                                 <div style={styles.formGroup}>
                                                     <label style={styles.formLabel}>Scanned Bin Barcode</label>
                                                     <div style={{ display: "flex", gap: "6px" }}>
-                                                        <input 
-                                                            type="text" 
+                                                        <input
+                                                            type="text"
                                                             className="input-field"
                                                             placeholder="Awaiting Bin Scan..."
                                                             value={pickForm.scannedBinCode}
                                                             onChange={(e) => setPickForm({ ...pickForm, scannedBinCode: e.target.value })}
                                                             required
                                                         />
+                                                        <button
+                                                            type="button"
+                                                            className="btn-secondary"
+                                                            style={{ padding: "0 14px", display: "flex", alignItems: "center", gap: "4px", minWidth: "80px", justifyContent: "center" }}
+                                                            onClick={() => setActiveScanField(activeScanField === "bin" ? null : "bin")}
+                                                        >
+                                                            <ScanLine size={16} />
+                                                            {activeScanField === "bin" ? "Cancel" : "Scan"}
+                                                        </button>
                                                         {pickForm.scannedBinCode && <span style={styles.inputOkBadge}><Check size={16} /></span>}
                                                     </div>
                                                 </div>
@@ -1115,14 +1179,23 @@ export default function OperatorConsole() {
                                                 <div style={styles.formGroup}>
                                                     <label style={styles.formLabel}>Scanned Product SKU</label>
                                                     <div style={{ display: "flex", gap: "6px" }}>
-                                                        <input 
-                                                            type="text" 
+                                                        <input
+                                                            type="text"
                                                             className="input-field"
                                                             placeholder="Awaiting Product Scan..."
                                                             value={pickForm.scannedProductSku}
                                                             onChange={(e) => setPickForm({ ...pickForm, scannedProductSku: e.target.value })}
                                                             required
                                                         />
+                                                        <button
+                                                            type="button"
+                                                            className="btn-secondary"
+                                                            style={{ padding: "0 14px", display: "flex", alignItems: "center", gap: "4px", minWidth: "80px", justifyContent: "center" }}
+                                                            onClick={() => setActiveScanField(activeScanField === "product" ? null : "product")}
+                                                        >
+                                                            <ScanLine size={16} />
+                                                            {activeScanField === "product" ? "Cancel" : "Scan"}
+                                                        </button>
                                                         {pickForm.scannedProductSku && <span style={styles.inputOkBadge}><Check size={16} /></span>}
                                                     </div>
                                                 </div>
@@ -1130,8 +1203,8 @@ export default function OperatorConsole() {
                                                 <div style={{ display: "grid", gridTemplateColumns: "100px 1fr", gap: "10px", marginTop: "8px" }}>
                                                     <div style={styles.formGroup}>
                                                         <label style={styles.formLabel}>Qty Picked</label>
-                                                        <input 
-                                                            type="number" 
+                                                        <input
+                                                            type="number"
                                                             className="input-field"
                                                             value={pickForm.quantity}
                                                             onChange={(e) => setPickForm({ ...pickForm, quantity: Number(e.target.value) })}
@@ -1139,9 +1212,9 @@ export default function OperatorConsole() {
                                                             required
                                                         />
                                                     </div>
-                                                    <button 
-                                                        type="submit" 
-                                                        className="btn-primary" 
+                                                    <button
+                                                        type="submit"
+                                                        className="btn-primary"
                                                         style={{ height: "42px", marginTop: "20px", display: "flex", alignItems: "center", justifyContent: "center", gap: "6px" }}
                                                         disabled={taskActionLoading || !pickForm.scannedBinCode || !pickForm.scannedProductSku}
                                                     >
@@ -1161,8 +1234,8 @@ export default function OperatorConsole() {
                                                 All items in Order #{orderDetails.orderNumber} have been successfully verified and picked!
                                                 Please pack the items securely in the shipping box.
                                             </p>
-                                            <button 
-                                                className="btn-primary" 
+                                            <button
+                                                className="btn-primary"
                                                 style={{ ...styles.fullWidthBtn, background: "linear-gradient(135deg, #a855f7 0%, #7c3aed 100%)", marginTop: "16px" }}
                                                 onClick={handleConfirmPack}
                                                 disabled={taskActionLoading}
@@ -1184,45 +1257,58 @@ export default function OperatorConsole() {
                                             </div>
 
                                             {/* Camera Viewfinder */}
-                                            <div style={styles.scannerViewport}>
-                                                <BarcodeScanner onStart={startCamera} onStop={stopCamera} />
-                                                <div style={styles.scanTargetOverlay}>
-                                                    <div style={styles.scanTargetBox}>
-                                                        <div style={styles.laserLine}></div>
-                                                    </div>
-                                                    <div style={styles.scanInstructionText}>
-                                                        POSITION SCANNER OVER SHIPPING BIN BARCODE
+                                            {activeScanField === "shipping" && (
+                                                <div style={styles.scannerViewport}>
+                                                    <BarcodeScanner key="shipping-scanner" onStart={startCamera} onStop={stopCamera} />
+                                                    <div style={styles.scanTargetOverlay}>
+                                                        <div style={styles.scanTargetBox}>
+                                                            <div style={styles.laserLine}></div>
+                                                        </div>
+                                                        <div style={styles.scanInstructionText}>
+                                                            POSITION SCANNER OVER SHIPPING BIN BARCODE
+                                                        </div>
                                                     </div>
                                                 </div>
-                                            </div>
+                                            )}
 
                                             {/* Manual entry / Submit scan */}
                                             <form onSubmit={(e) => {
                                                 e.preventDefault();
-                                                const val = e.target.binVal.value.trim();
-                                                if (val) {
-                                                    handleShippingScan(val);
-                                                    e.target.reset();
+                                                if (shippingBinCode.trim()) {
+                                                    handleShippingScan(shippingBinCode.trim());
                                                 }
                                             }} style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
                                                 <div style={styles.formGroup}>
                                                     <label style={styles.formLabel}>Scanned Shipping Bin Code</label>
                                                     <div style={{ display: "flex", gap: "8px" }}>
-                                                        <input 
-                                                            name="binVal"
-                                                            type="text" 
+                                                        <input
+                                                            type="text"
                                                             className="input-field"
                                                             placeholder="e.g. SHIP-A-01"
+                                                            value={shippingBinCode}
+                                                            onChange={(e) => setShippingBinCode(e.target.value)}
                                                             required
                                                         />
-                                                        <button 
-                                                            type="submit" 
-                                                            className="btn-primary" 
-                                                            style={{ height: "42px", padding: "0 16px" }}
-                                                            disabled={taskActionLoading}
-                                                        >
-                                                            Stage
-                                                        </button>
+                                                        {shippingBinCode ? (
+                                                            <button
+                                                                type="submit"
+                                                                className="btn-primary"
+                                                                style={{ height: "42px", padding: "0 20px" }}
+                                                                disabled={taskActionLoading}
+                                                            >
+                                                                Stage
+                                                            </button>
+                                                        ) : (
+                                                            <button
+                                                                type="button"
+                                                                className="btn-secondary"
+                                                                style={{ height: "42px", padding: "0 16px", display: "flex", alignItems: "center", gap: "4px" }}
+                                                                onClick={() => setActiveScanField(activeScanField === "shipping" ? null : "shipping")}
+                                                            >
+                                                                <ScanLine size={16} />
+                                                                {activeScanField === "shipping" ? "Cancel" : "Scan"}
+                                                            </button>
+                                                        )}
                                                     </div>
                                                 </div>
                                             </form>
@@ -1241,8 +1327,8 @@ export default function OperatorConsole() {
                                             <p style={{ color: "var(--text-secondary)", fontSize: "14px", lineHeight: "1.5" }}>
                                                 Order #{orderDetails.orderNumber} is staged at the shipping bay. Click below once the carrier has loaded the parcel.
                                             </p>
-                                            <button 
-                                                className="btn-primary" 
+                                            <button
+                                                className="btn-primary"
                                                 style={{ ...styles.fullWidthBtn, background: "linear-gradient(135deg, #10b981 0%, #059669 100%)", marginTop: "16px" }}
                                                 onClick={handleConfirmShip}
                                                 disabled={taskActionLoading}
@@ -1258,11 +1344,11 @@ export default function OperatorConsole() {
                                             </div>
                                             <h3 style={{ fontSize: "18px", fontWeight: "800", marginTop: "10px", color: "#34d399" }}>Order Shipped</h3>
                                             <p style={{ color: "var(--text-secondary)", fontSize: "14px", lineHeight: "1.5" }}>
-                                                Order #{orderDetails.orderNumber} is fully dispatched and out of the warehouse. 
+                                                Order #{orderDetails.orderNumber} is fully dispatched and out of the warehouse.
                                                 Complete your active task to mark this operations unit as resolved.
                                             </p>
-                                            <button 
-                                                className="btn-secondary" 
+                                            <button
+                                                className="btn-secondary"
                                                 style={{ ...styles.fullWidthBtn, color: "var(--success)", borderColor: "rgba(16, 185, 129, 0.4)", marginTop: "16px" }}
                                                 onClick={handleCompleteTask}
                                                 disabled={taskActionLoading}
@@ -1279,16 +1365,16 @@ export default function OperatorConsole() {
                                 )
                             ) : currentTask && currentTask.type === "PUTAWAY" && currentTask.status === "IN_PROGRESS" ? (
                                 <div style={{ display: "flex", flexDirection: "column", gap: "16px", marginTop: "12px" }}>
-                                    
+
                                     {/* 📦 Checklist of Purchase Order items */}
                                     {orderDetails && (
                                         <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
                                             <span style={{ fontSize: "11px", fontWeight: "700", color: "#94a3b8", textTransform: "uppercase", letterSpacing: "0.5px" }}>Purchase Order Items:</span>
                                             <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
                                                 {orderDetails.items?.map((item) => (
-                                                    <div 
-                                                        key={item.sku} 
-                                                        style={{ 
+                                                    <div
+                                                        key={item.sku}
+                                                        style={{
                                                             padding: "10px 12px",
                                                             borderRadius: "10px",
                                                             border: "1px solid var(--glass-border)",
@@ -1302,9 +1388,9 @@ export default function OperatorConsole() {
                                                             <span style={{ fontWeight: "700", fontSize: "13px", display: "block" }}>{item.productName}</span>
                                                             <span style={{ fontSize: "11px", color: "var(--text-secondary)" }}>SKU: {item.sku} (Qty: {item.quantity})</span>
                                                         </div>
-                                                        <button 
+                                                        <button
                                                             type="button"
-                                                            className="btn-primary" 
+                                                            className="btn-primary"
                                                             style={{ padding: "6px 12px", fontSize: "11px", display: "flex", alignItems: "center", gap: "4px", cursor: "pointer", height: "auto" }}
                                                             onClick={() => {
                                                                 setBarcodeSku(item.sku);
@@ -1322,7 +1408,7 @@ export default function OperatorConsole() {
                                         </div>
                                     )}
 
-                                 </div>
+                                </div>
                             ) : (
                                 <div style={styles.standbyView}>
                                     <AlertTriangle size={48} color="var(--warning)" />
@@ -1375,15 +1461,15 @@ export default function OperatorConsole() {
                                     <div style={styles.formGroup}>
                                         <label style={styles.formLabel}>Product SKU Code</label>
                                         <div style={{ display: "flex", gap: "8px" }}>
-                                            <input 
-                                                type="text" 
+                                            <input
+                                                type="text"
                                                 className="input-field"
                                                 placeholder="Enter SKU (e.g. APP-IP17-256-BLK)"
                                                 value={barcodeSku}
                                                 onChange={(e) => setBarcodeSku(e.target.value)}
                                             />
-                                            <button 
-                                                className="btn-primary" 
+                                            <button
+                                                className="btn-primary"
                                                 style={{ height: "42px", display: "flex", alignItems: "center", padding: "0 16px" }}
                                                 onClick={() => handleGenerateBarcode()}
                                                 disabled={barcodeLoading}
@@ -1417,9 +1503,9 @@ export default function OperatorConsole() {
                                 ) : null}
 
                                 {barcodeSourceType === "CHECKLIST" && (
-                                    <button 
-                                        type="button" 
-                                        className="btn-secondary" 
+                                    <button
+                                        type="button"
+                                        className="btn-secondary"
                                         style={{ marginTop: "10px", width: "100%" }}
                                         onClick={() => {
                                             setBarcodeSourceType("MANUAL");
@@ -1440,15 +1526,15 @@ export default function OperatorConsole() {
 
             {/* Bottom Mobile Tab Navigation Bar */}
             <div style={styles.bottomNav}>
-                <button 
+                <button
                     style={{ ...styles.navTab, color: activeTab === "TASK" ? "var(--accent-primary)" : "var(--text-secondary)" }}
                     onClick={() => setActiveTab("TASK")}
                 >
                     <ClipboardList size={22} />
                     <span style={styles.tabText}>Active Task</span>
                 </button>
-                
-                <button 
+
+                <button
                     style={{ ...styles.navTab, color: activeTab === "SCANNER" ? "var(--accent-primary)" : "var(--text-secondary)" }}
                     onClick={() => setActiveTab("SCANNER")}
                 >
@@ -1458,7 +1544,7 @@ export default function OperatorConsole() {
 
 
 
-                <button 
+                <button
                     style={{ ...styles.navTab, color: activeTab === "BARCODES" ? "var(--accent-primary)" : "var(--text-secondary)" }}
                     onClick={() => {
                         setBarcodeSourceType("MANUAL");

@@ -5,44 +5,30 @@ import { PublicAPI } from "./api";
 ========================= */
 
 export const login = async (data) => {
-    try {
-        const res = await PublicAPI.post("/auth/login", data);
+    // api.js interceptor already rejects with a real Error on failure,
+    // so we let it propagate — no try/catch needed here.
+    const res = await PublicAPI.post("/auth/login", data);
 
-        // ✅ FIXED (backend returns direct object)
-        const { token, email, role, warehouseId } = res.data;
+    const { token, email, role, warehouseId } = res.data;
 
-        if (!token) {
-            throw new Error("Invalid login response");
-        }
-
-        localStorage.setItem("token", token);
-        localStorage.setItem(
-            "user",
-            JSON.stringify({ email, role, warehouseId })
-        );
-
-        return res.data;
-    } catch (err) {
-        throw new Error(err.response?.data || err.message);
+    if (!token) {
+        throw new Error("Invalid login response: no token returned");
     }
+
+    localStorage.setItem("token", token);
+    localStorage.setItem("user", JSON.stringify({ email, role, warehouseId }));
+
+    return res.data;
 };
 
 export const forgotPassword = async (data) => {
-    try {
-        const res = await PublicAPI.post("/auth/forgot-password", data);
-        return res.data;
-    } catch (err) {
-        throw new Error(err.response?.data || err.message);
-    }
+    const res = await PublicAPI.post("/auth/forgot-password", data);
+    return res.data;
 };
 
 export const resetPassword = async (data) => {
-    try {
-        const res = await PublicAPI.post("/auth/reset-password", data);
-        return res.data;
-    } catch (err) {
-        throw new Error(err.response?.data || err.message);
-    }
+    const res = await PublicAPI.post("/auth/reset-password", data);
+    return res.data;
 };
 
 /* =========================
@@ -50,43 +36,27 @@ export const resetPassword = async (data) => {
 ========================= */
 
 export const sendEmailOtp = async (email) => {
-    try {
-        const res = await PublicAPI.post("/auth/otp/send-email", null, {
-            params: { email },
-        });
-        return res.data;
-    } catch (err) {
-        throw new Error(err.response?.data || err.message);
-    }
+    const res = await PublicAPI.post("/auth/otp/send-email", null, {
+        params: { email },
+    });
+    return res.data;
 };
 
 export const verifyEmailOtp = async (data) => {
-    try {
-        const res = await PublicAPI.post("/auth/otp/verify-email", data);
-        return res.data; // { emailToken }
-    } catch (err) {
-        throw new Error(err.response?.data || err.message);
-    }
+    const res = await PublicAPI.post("/auth/otp/verify-email", data);
+    return res.data;
 };
 
 export const sendContactOtp = async (contact) => {
-    try {
-        const res = await PublicAPI.post("/auth/otp/send-contact", null, {
-            params: { contact },
-        });
-        return res.data;
-    } catch (err) {
-        throw new Error(err.response?.data || err.message);
-    }
+    const res = await PublicAPI.post("/auth/otp/send-contact", null, {
+        params: { contact },
+    });
+    return res.data;
 };
 
 export const verifyContactOtp = async (data) => {
-    try {
-        const res = await PublicAPI.post("/auth/otp/verify-contact", data);
-        return res.data; // { contactToken }
-    } catch (err) {
-        throw new Error(err.response?.data || err.message);
-    }
+    const res = await PublicAPI.post("/auth/otp/verify-contact", data);
+    return res.data;
 };
 
 /* =========================
