@@ -12,6 +12,10 @@ export const getCategories = (params = {}) => PrivateAPI.get("/categories", { pa
 export const updateCategory = (id, data) => PrivateAPI.put(`/categories/${id}`, data);
 export const deleteCategory = (id) => PrivateAPI.delete(`/categories/${id}`);
 
+// Operator Verification & Moves
+export const commitPickWithVerification = (params) => PrivateAPI.post("/inventory/pick/verify", null, { params });
+export const transferStock = (params) => PrivateAPI.post("/inventory/transfer", null, { params });
+
 /* =========================
    📊 INVENTORY REPORTS
 ========================= */

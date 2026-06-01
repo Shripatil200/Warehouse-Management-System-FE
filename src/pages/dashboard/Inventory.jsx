@@ -14,6 +14,7 @@ import {
     updateCategory,
     deleteCategory
 } from "../../services/inventoryService";
+import { getWarehouseLayout } from "../../services/warehouseService";
 
 import Card from "../../components/ui/Card";
 import DynamicForm from "../../components/DynamicForm";
@@ -25,10 +26,21 @@ const Inventory = () => {
     const [summary, setSummary] = useState([]);
     const [logs, setLogs] = useState([]);
     const [categories, setCategories] = useState([]);
+    const [zones, setZones] = useState([]);
     const [loading, setLoading] = useState(false);
     
     const [page, setPage] = useState(0);
     const [totalPages, setTotalPages] = useState(1);
+
+    const [categoryPage, setCategoryPage] = useState(0);
+    const [totalCategoryPages, setTotalCategoryPages] = useState(1);
+    const [paginatedCategories, setPaginatedCategories] = useState([]);
+
+    const [summaryPage, setSummaryPage] = useState(0);
+    const [totalSummaryPages, setTotalSummaryPages] = useState(1);
+
+    const [logsPage, setLogsPage] = useState(0);
+    const [totalLogsPages, setTotalLogsPages] = useState(1);
     
     const [search, setSearch] = useState("");
     const [showProductModal, setShowProductModal] = useState(false);
@@ -52,36 +64,56 @@ const Inventory = () => {
     });
 
     useEffect(() => { 
-        if (activeTab === "PRODUCTS") {
-            setPage(0); // Reset page on tab change
-        }
+        if (activeTab === "PRODUCTS") setPage(0);
+        else if (activeTab === "CATEGORIES") setCategoryPage(0);
+        else if (activeTab === "SUMMARY") setSummaryPage(0);
+        else if (activeTab === "LOGS") setLogsPage(0);
     }, [activeTab]);
 
-    useEffect(() => { loadData(); }, [activeTab, page]);
+    useEffect(() => { loadData(); }, [activeTab, page, categoryPage, summaryPage, logsPage, search]);
 
     const loadData = async () => {
         setLoading(true);
         try {
             if (activeTab === "PRODUCTS") {
-                const [prodRes, catRes] = await Promise.all([getProducts({ page, size: 10 }), getCategories({ size: 100 })]);
+                const [prodRes, catRes, layoutRes] = await Promise.all([
+                    getProducts({ page, size: 10, search }),
+                    getCategories({ size: 1000 }),
+                    getWarehouseLayout()
+                ]);
                 setProducts(prodRes.data?.content || []);
-                setTotalPages(prodRes.data?.totalPages || 1);
+                setTotalPages(prodRes.data?.page?.totalPages !== undefined ? prodRes.data.page.totalPages : (prodRes.data?.totalPages || 1));
                 setCategories(catRes.data?.content || []);
+                setZones(layoutRes?.zones || []);
+            } else if (activeTab === "CATEGORIES") {
+                const [catPageRes, catRes, layoutRes] = await Promise.all([
+                    getCategories({ page: categoryPage, size: 10 }),
+                    getCategories({ size: 1000 }),
+                    getWarehouseLayout()
+                ]);
+                setPaginatedCategories(catPageRes.data?.content || []);
+                setTotalCategoryPages(catPageRes.data?.page?.totalPages !== undefined ? catPageRes.data.page.totalPages : (catPageRes.data?.totalPages || 1));
+                setCategories(catRes.data?.content || []);
+                setZones(layoutRes?.zones || []);
             } else if (activeTab === "SUMMARY") {
-                const [summaryRes, lowStockRes] = await Promise.all([
-                    getGlobalSummary({ size: 100 }),
-                    getLowStockReport({ threshold: 20 })
+                const [summaryRes, lowStockRes, fullSummaryRes] = await Promise.all([
+                    getGlobalSummary({ page: summaryPage, size: 10 }),
+                    getLowStockReport({ threshold: 20 }),
+                    getGlobalSummary({ size: 1000 })
                 ]);
                 const summaryData = summaryRes.data?.content || [];
                 setSummary(summaryData);
+                setTotalSummaryPages(summaryRes.data?.page?.totalPages !== undefined ? summaryRes.data.page.totalPages : (summaryRes.data?.totalPages || 1));
                 
+                const fullSummaryData = fullSummaryRes.data?.content || [];
                 let val = 0;
-                summaryData.forEach(item => val += (item.totalInventoryValue || 0));
+                fullSummaryData.forEach(item => val += (item.totalInventoryValue || 0));
                 
-                setKpis({ totalSkus: summaryData.length, totalValue: val, lowStock: lowStockRes.data?.content?.length || 0 });
+                setKpis({ totalSkus: fullSummaryData.length, totalValue: val, lowStock: lowStockRes.data?.content?.length || 0 });
             } else if (activeTab === "LOGS") {
-                const res = await getTransactionHistory({ size: 50 });
+                const res = await getTransactionHistory({ page: logsPage, size: 15 });
                 setLogs(res.data?.content || []);
+                setTotalLogsPages(res.data?.page?.totalPages !== undefined ? res.data.page.totalPages : (res.data?.totalPages || 1));
             }
         } catch (err) {
             console.error("Failed to load inventory data", err);
@@ -134,11 +166,16 @@ const Inventory = () => {
 
     const handleCreateCategory = async () => {
         try {
+            const payload = {
+                ...categoryForm,
+                parentCategoryId: categoryForm.parentCategoryId?.trim() || null,
+                preferredZoneId: categoryForm.preferredZoneId?.trim() || null
+            };
             if (editingCategoryId) {
-                await updateCategory(editingCategoryId, categoryForm);
+                await updateCategory(editingCategoryId, payload);
                 setEditingCategoryId(null);
             } else {
-                await createCategory(categoryForm);
+                await createCategory(payload);
             }
             setShowCategoryModal(false);
             loadData();
@@ -218,7 +255,7 @@ const Inventory = () => {
                     <div style={styles.toolbar}>
                         <div style={styles.searchWrapper}>
                             <Search size={18} color="var(--text-secondary)" style={styles.searchIcon} />
-                            <input className="input-field" placeholder="Search catalog..." value={search} onChange={(e) => setSearch(e.target.value)} style={styles.searchInput} />
+                            <input className="input-field" placeholder="Search catalog..." value={search} onChange={(e) => { setSearch(e.target.value); setPage(0); }} style={styles.searchInput} />
                         </div>
                     </div>
                     <div style={styles.tableWrapper}>
@@ -234,8 +271,8 @@ const Inventory = () => {
                             </thead>
                             <tbody>
                                 {loading ? <tr><td colSpan="5" style={styles.emptyState}>Loading products...</td></tr> :
-                                 products.filter(p => p.name.toLowerCase().includes(search.toLowerCase()) || p.sku.toLowerCase().includes(search.toLowerCase())).map(p => (
-                                    <tr key={p.id} style={styles.tr}>
+                                 products.map(p => (
+                                     <tr key={p.id} style={styles.tr}>
                                         <td style={styles.td}><span style={styles.skuBadge}>{p.sku}</span></td>
                                         <td style={{...styles.td, fontWeight: '500'}}>{p.name}</td>
                                         <td style={{...styles.td, color:'var(--success)', fontWeight:'600'}}>₹{p.sellingPrice}</td>
@@ -252,11 +289,11 @@ const Inventory = () => {
                             </tbody>
                         </table>
                     </div>
-                    {totalPages > 1 && (
+                    {!loading && products.length > 0 && (
                         <div style={{display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '16px 20px', borderTop: '1px solid var(--glass-border)'}}>
                             <button className="btn-secondary" style={{padding: '6px 12px', fontSize: '13px'}} disabled={page === 0} onClick={() => setPage(page - 1)}>Previous</button>
-                            <span style={{color: 'var(--text-secondary)', fontSize: '13px', fontWeight: '500'}}>Page {page + 1} of {totalPages}</span>
-                            <button className="btn-secondary" style={{padding: '6px 12px', fontSize: '13px'}} disabled={page >= totalPages - 1} onClick={() => setPage(page + 1)}>Next</button>
+                            <span style={{color: 'var(--text-secondary)', fontSize: '13px', fontWeight: '500'}}>Page {page + 1} of {Math.max(1, totalPages)}</span>
+                            <button className="btn-secondary" style={{padding: '6px 12px', fontSize: '13px'}} disabled={page + 1 >= totalPages} onClick={() => setPage(page + 1)}>Next</button>
                         </div>
                     )}
                 </div>
@@ -277,7 +314,7 @@ const Inventory = () => {
                             </thead>
                             <tbody>
                                 {loading ? <tr><td colSpan="4" style={styles.emptyState}>Loading categories...</td></tr> :
-                                 categories.map(c => (
+                                 paginatedCategories.map(c => (
                                     <tr key={c.id} style={styles.tr}>
                                         <td style={{...styles.td, fontWeight: '600'}}>{c.name}</td>
                                         <td style={styles.td}>{c.description || '-'}</td>
@@ -293,6 +330,13 @@ const Inventory = () => {
                             </tbody>
                         </table>
                     </div>
+                    {!loading && paginatedCategories.length > 0 && (
+                        <div style={{display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '16px 20px', borderTop: '1px solid var(--glass-border)'}}>
+                            <button className="btn-secondary" style={{padding: '6px 12px', fontSize: '13px'}} disabled={categoryPage === 0} onClick={() => setCategoryPage(categoryPage - 1)}>Previous</button>
+                            <span style={{color: 'var(--text-secondary)', fontSize: '13px', fontWeight: '500'}}>Page {categoryPage + 1} of {Math.max(1, totalCategoryPages)}</span>
+                            <button className="btn-secondary" style={{padding: '6px 12px', fontSize: '13px'}} disabled={categoryPage + 1 >= totalCategoryPages} onClick={() => setCategoryPage(categoryPage + 1)}>Next</button>
+                        </div>
+                    )}
                 </div>
             )}
 
@@ -324,6 +368,13 @@ const Inventory = () => {
                                 </tbody>
                             </table>
                         </div>
+                        {!loading && summary.length > 0 && (
+                            <div style={{display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '16px 20px', borderTop: '1px solid var(--glass-border)'}}>
+                                <button className="btn-secondary" style={{padding: '6px 12px', fontSize: '13px'}} disabled={summaryPage === 0} onClick={() => setSummaryPage(summaryPage - 1)}>Previous</button>
+                                <span style={{color: 'var(--text-secondary)', fontSize: '13px', fontWeight: '500'}}>Page {summaryPage + 1} of {Math.max(1, totalSummaryPages)}</span>
+                                <button className="btn-secondary" style={{padding: '6px 12px', fontSize: '13px'}} disabled={summaryPage + 1 >= totalSummaryPages} onClick={() => setSummaryPage(summaryPage + 1)}>Next</button>
+                            </div>
+                        )}
                     </div>
                 </div>
             )}
@@ -353,6 +404,13 @@ const Inventory = () => {
                             </tbody>
                         </table>
                     </div>
+                    {!loading && logs.length > 0 && (
+                        <div style={{display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '16px 20px', borderTop: '1px solid var(--glass-border)'}}>
+                            <button className="btn-secondary" style={{padding: '6px 12px', fontSize: '13px'}} disabled={logsPage === 0} onClick={() => setLogsPage(logsPage - 1)}>Previous</button>
+                            <span style={{color: 'var(--text-secondary)', fontSize: '13px', fontWeight: '500'}}>Page {logsPage + 1} of {Math.max(1, totalLogsPages)}</span>
+                            <button className="btn-secondary" style={{padding: '6px 12px', fontSize: '13px'}} disabled={logsPage + 1 >= totalLogsPages} onClick={() => setLogsPage(logsPage + 1)}>Next</button>
+                        </div>
+                    )}
                 </div>
             )}
 
@@ -362,7 +420,8 @@ const Inventory = () => {
                     <div className="glass-panel animate-fade-in" style={styles.modal}>
                         <DynamicForm
                             config={{
-                                title: "Create Category", submitLabel: "Create",
+                                title: editingCategoryId ? "Edit Category" : "Create Category", 
+                                submitLabel: editingCategoryId ? "Update" : "Create",
                                 fields: [
                                     { label: "Category Name", type: "text", value: categoryForm.name, onChange: (v) => setCategoryForm({...categoryForm, name: v}) },
                                     { label: "Description", type: "text", value: categoryForm.description, onChange: (v) => setCategoryForm({...categoryForm, description: v}) },
@@ -378,7 +437,18 @@ const Inventory = () => {
                                             </select>
                                         )
                                     },
-                                    { label: "Preferred Zone ID (Optional)", type: "text", value: categoryForm.preferredZoneId, onChange: (v) => setCategoryForm({...categoryForm, preferredZoneId: v}) }
+                                    { 
+                                        label: "Preferred Zone (Optional)", 
+                                        type: "custom", 
+                                        render: () => (
+                                            <select className="input-field" value={categoryForm.preferredZoneId || ""} onChange={(e) => setCategoryForm({...categoryForm, preferredZoneId: e.target.value})}>
+                                                <option value="">None (No Preferred Zone)</option>
+                                                {zones.map(z => (
+                                                    <option key={z.id} value={z.id}>{z.name} ({z.zoneType})</option>
+                                                ))}
+                                            </select>
+                                        )
+                                    }
                                 ]
                             }}
                             onSubmit={handleCreateCategory}
@@ -419,7 +489,6 @@ const Inventory = () => {
                                 </div>
                             </div>
                             
-                            <div><label style={styles.label}>Barcode</label><input className="input-field" value={productForm.barcode} onChange={e => setProductForm({...productForm, barcode: e.target.value})} /></div>
                             <div><label style={styles.label}>Description</label><input className="input-field" value={productForm.description} onChange={e => setProductForm({...productForm, description: e.target.value})} /></div>
                             
                             {/* Thresholds */}

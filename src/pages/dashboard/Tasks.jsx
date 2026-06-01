@@ -129,11 +129,11 @@ export default function Tasks() {
                                     <th style={{ ...styles.th, textAlign: "right" }}>Actions</th>
                                 </tr>
                             </thead>
-                            <tbody>
+                             <tbody>
                                 {queue.map((task) => (
-                                    <tr key={task.id} style={styles.tr}>
+                                    <tr key={task.taskId} style={styles.tr}>
                                         <td style={styles.td}>
-                                            <span style={styles.idBadge}>{task.id.slice(0, 8).toUpperCase()}...</span>
+                                            <span style={styles.idBadge}>{task.taskId.slice(0, 8).toUpperCase()}...</span>
                                         </td>
                                         <td style={styles.td}>
                                             <span style={{
@@ -159,7 +159,7 @@ export default function Tasks() {
                                             </div>
                                         </td>
                                         <td style={{ ...styles.td, textAlign: "right" }}>
-                                            <button style={styles.cancelBtn} onClick={() => handleCancelTask(task.id)} title="Cancel Task">
+                                            <button style={styles.cancelBtn} onClick={() => handleCancelTask(task.taskId)} title="Cancel Task">
                                                 <Trash2 size={16} color="var(--error)" /> Cancel
                                             </button>
                                         </td>

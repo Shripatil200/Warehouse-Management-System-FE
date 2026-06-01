@@ -1,6 +1,14 @@
 import axios from "axios";
 
-const BASE_URL = import.meta.env.VITE_API_BASE_URL;
+const getBaseUrl = () => {
+    const envUrl = import.meta.env.VITE_API_BASE_URL;
+    if (envUrl && envUrl.includes("localhost")) {
+        return envUrl.replace("localhost", window.location.hostname);
+    }
+    return envUrl;
+};
+
+const BASE_URL = getBaseUrl();
 
 /* =========================
    🌐 PUBLIC API (NO TOKEN)

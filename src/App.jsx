@@ -5,10 +5,10 @@ import ForgotPassword from "./pages/ForgotPassword";
 import CreateWarehouse from "./pages/CreateWarehouse";
 import Welcome from "./pages/Welcome";
 import ResetPassword from "./pages/ResetPassword";
-import SupplierRegister from "./pages/SupplierRegister";
 
 import PrivateRoute from "./routes/PrivateRoute";
 import DashboardLayout from "./layouts/DashboardLayout";
+import DashboardIndex from "./routes/DashboardIndex";
 
 // Dashboard Pages
 import Analysis from "./pages/dashboard/Analysis";
@@ -20,8 +20,7 @@ import Purchase from "./pages/dashboard/Purchase";
 import Consignments from "./pages/dashboard/Consignments";
 import Tasks from "./pages/dashboard/Tasks";
 import Reports from "./pages/dashboard/Reports";
-import ProductMaster from "./pages/dashboard/ProductMaster";
-import Catalog from "./pages/dashboard/Catalog";
+import OperatorConsole from "./pages/dashboard/OperatorConsole";
 
 function App() {
   return (
@@ -34,7 +33,6 @@ function App() {
         <Route path="/login" element={<Login />} />
         <Route path="/forgot-password" element={<ForgotPassword />} />
         <Route path="/reset-password" element={<ResetPassword />} />
-        <Route path="/supplier-register" element={<SupplierRegister />} />
 
         {/* 🔐 PROTECTED DASHBOARD */}
         <Route
@@ -46,20 +44,19 @@ function App() {
           }
         >
           {/* Default page */}
-          <Route index element={<Analysis />} />
+          <Route index element={<DashboardIndex />} />
 
           {/* Sidebar Pages */}
-          <Route path="analysis" element={<Analysis />} />
-          <Route path="warehouse" element={<Warehouse />} />
-          <Route path="users" element={<Users />} />
-          <Route path="inventory" element={<Inventory />} />
-          <Route path="orders" element={<Orders />} />
-          <Route path="purchase" element={<Purchase />} />
-          <Route path="consignments" element={<Consignments />} />
-          <Route path="tasks" element={<Tasks />} />
-          <Route path="reports" element={<Reports />} />
-          <Route path="product-master" element={<ProductMaster />} />
-          <Route path="catalog" element={<Catalog />} />
+          <Route path="analysis" element={<PrivateRoute allowedRoles={["ADMIN", "MANAGER"]}><Analysis /></PrivateRoute>} />
+          <Route path="warehouse" element={<PrivateRoute allowedRoles={["ADMIN", "MANAGER"]}><Warehouse /></PrivateRoute>} />
+          <Route path="users" element={<PrivateRoute allowedRoles={["ADMIN", "MANAGER"]}><Users /></PrivateRoute>} />
+          <Route path="inventory" element={<PrivateRoute allowedRoles={["ADMIN", "MANAGER"]}><Inventory /></PrivateRoute>} />
+          <Route path="orders" element={<PrivateRoute allowedRoles={["ADMIN", "MANAGER"]}><Orders /></PrivateRoute>} />
+          <Route path="purchase" element={<PrivateRoute allowedRoles={["ADMIN", "MANAGER"]}><Purchase /></PrivateRoute>} />
+          <Route path="consignments" element={<PrivateRoute allowedRoles={["ADMIN", "MANAGER"]}><Consignments /></PrivateRoute>} />
+          <Route path="tasks" element={<PrivateRoute allowedRoles={["ADMIN", "MANAGER"]}><Tasks /></PrivateRoute>} />
+          <Route path="reports" element={<PrivateRoute allowedRoles={["ADMIN", "MANAGER"]}><Reports /></PrivateRoute>} />
+          <Route path="operator-console" element={<PrivateRoute allowedRoles={["OPERATOR"]}><OperatorConsole /></PrivateRoute>} />
         </Route>
 
       </Routes>

@@ -2,7 +2,7 @@ import { useNavigate, useLocation } from "react-router-dom";
 import { LogOut, Menu, Bell } from "lucide-react";
 import { menuItems } from "../utils/menuConfig";
 
-export default function Header({ toggleSidebar, isMobile }) {
+export default function Header({ toggleSidebar, isMobile, hideToggle }) {
     const navigate = useNavigate();
     const location = useLocation();
     const user = JSON.parse(localStorage.getItem("user") || "{}");
@@ -14,6 +14,9 @@ export default function Header({ toggleSidebar, isMobile }) {
     };
 
     const getTitle = () => {
+        if (location.pathname.startsWith("/dashboard/operator-console")) {
+            return "Operator Console";
+        }
         const current = menuItems.find(item =>
             location.pathname.startsWith(item.path)
         );
@@ -24,7 +27,7 @@ export default function Header({ toggleSidebar, isMobile }) {
         <div style={styles.header} className="glass-panel">
             {/* LEFT SIDE */}
             <div style={styles.left}>
-                {isMobile && (
+                {isMobile && !hideToggle && (
                     <button onClick={toggleSidebar} style={styles.menuBtn}>
                         <Menu size={24} color="var(--text-primary)" />
                     </button>

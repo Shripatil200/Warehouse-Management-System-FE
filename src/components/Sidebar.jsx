@@ -21,7 +21,7 @@ export default function Sidebar({ collapsed, setCollapsed, isMobile }) {
     const location = useLocation();
 
     const user = JSON.parse(localStorage.getItem("user") || "{}");
-    const role = user.role || "EMPLOYEE";
+    const role = user.role || "OPERATOR";
     const items = getMenuItemsByRole(role);
 
     const getIcon = (label) => {

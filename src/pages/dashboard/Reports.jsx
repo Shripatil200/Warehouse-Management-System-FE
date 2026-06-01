@@ -15,6 +15,7 @@ import Card from "../../components/ui/Card";
 import Snackbar from "../../components/Snackbar";
 
 export default function Reports() {
+    const user = JSON.parse(localStorage.getItem("user") || "{}");
     const [activeTab, setActiveTab] = useState("PROFIT");
 
     // Common filter states
@@ -44,6 +45,7 @@ export default function Reports() {
     const [snackbar, setSnackbar] = useState({ open: false, message: "", type: "success" });
 
     useEffect(() => {
+        if (user.role === "SUPPLIER") return;
         if (activeTab === "PROFIT") {
             loadProfitReport();
             loadTopProducts();
@@ -51,6 +53,16 @@ export default function Reports() {
         if (activeTab === "REVENUE") loadRevenueReport();
         if (activeTab === "AUDITS") loadAuditsReport();
     }, [activeTab, year, profitType, dateRange, auditStatus, page]);
+
+    if (user.role === "SUPPLIER") {
+        return (
+            <div style={{ display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", minHeight: "60vh", gap: "16px", textAlign: "center" }}>
+                <ShieldAlert size={64} color="var(--error)" className="animate-pulse" />
+                <h2 style={{ color: "var(--text-primary)", fontSize: "24px", fontWeight: "700" }}>Access Denied</h2>
+                <p style={{ color: "var(--text-secondary)", maxWidth: "400px" }}>Operational reports are restricted to warehouse management. Please view your sales reports in the Catalog tab.</p>
+            </div>
+        );
+    }
 
     // Report Loaders
     const loadProfitReport = async () => {
@@ -102,7 +114,7 @@ export default function Reports() {
                 size: 15
             });
             setAudits(res.data?.content || []);
-            setTotalPages(res.data?.totalPages || 1);
+            setTotalPages(res.data?.page?.totalPages !== undefined ? res.data.page.totalPages : (res.data?.totalPages || 1));
         } catch (err) {
             console.error(err);
         } finally {

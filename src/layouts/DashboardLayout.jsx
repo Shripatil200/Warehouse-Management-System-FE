@@ -1,11 +1,17 @@
 import { useState, useEffect } from "react";
 import Sidebar from "../components/Sidebar";
 import Header from "../components/Header";
-import { Outlet } from "react-router-dom";
+import { Outlet, useLocation, useNavigate } from "react-router-dom";
+import { getMenuItemsByRole } from "../utils/menuConfig";
 
 export default function DashboardLayout() {
     const [collapsed, setCollapsed] = useState(false);
     const [isMobile, setIsMobile] = useState(window.innerWidth < 768);
+    const location = useLocation();
+    const navigate = useNavigate();
+
+    const user = JSON.parse(localStorage.getItem("user") || "{}");
+    const role = user.role || "OPERATOR";
 
     useEffect(() => {
         const handleResize = () => {
@@ -22,17 +28,48 @@ export default function DashboardLayout() {
         return () => window.removeEventListener("resize", handleResize);
     }, []);
 
+    useEffect(() => {
+        if (!role) return;
+        const currentPath = location.pathname;
+
+        // Default path routing
+        if (currentPath === "/dashboard" || currentPath === "/dashboard/") {
+            if (role === "OPERATOR") {
+                navigate("/dashboard/operator-console", { replace: true });
+            } else {
+                navigate("/dashboard/analysis", { replace: true });
+            }
+            return;
+        }
+
+        // Validate allowed routes
+        const menuItems = getMenuItemsByRole(role);
+        const allowedPaths = menuItems.map(item => item.path);
+
+        // If the path is not in their allowed paths, block/redirect them!
+        const isAllowed = allowedPaths.some(path => currentPath.startsWith(path));
+        if (!isAllowed) {
+            if (role === "OPERATOR") {
+                navigate("/dashboard/operator-console", { replace: true });
+            } else {
+                navigate("/dashboard/analysis", { replace: true });
+            }
+        }
+    }, [location.pathname, role, navigate]);
+
     return (
         <div style={styles.container}>
             {/* Sidebar */}
-            <Sidebar
-                collapsed={collapsed}
-                setCollapsed={setCollapsed}
-                isMobile={isMobile}
-            />
+            {role !== "OPERATOR" && (
+                <Sidebar
+                    collapsed={collapsed}
+                    setCollapsed={setCollapsed}
+                    isMobile={isMobile}
+                />
+            )}
 
             {/* Overlay (mobile only) */}
-            {isMobile && !collapsed && (
+            {isMobile && !collapsed && role !== "OPERATOR" && (
                 <div
                     style={styles.overlay}
                     onClick={() => setCollapsed(true)}
@@ -43,16 +80,19 @@ export default function DashboardLayout() {
             <div
                 style={{
                     ...styles.main,
-                    marginLeft: isMobile
+                    marginLeft: role === "OPERATOR"
                         ? "0px"
-                        : collapsed
-                            ? "80px"
-                            : "260px",
+                        : isMobile
+                            ? "0px"
+                            : collapsed
+                                ? "80px"
+                                : "260px",
                 }}
             >
                 <Header
                     toggleSidebar={() => setCollapsed(prev => !prev)}
                     isMobile={isMobile}
+                    hideToggle={role === "OPERATOR"}
                 />
 
                 <div style={styles.content}>
