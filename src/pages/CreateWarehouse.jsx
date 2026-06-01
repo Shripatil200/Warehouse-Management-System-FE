@@ -256,7 +256,7 @@ export default function CreateWarehouse() {
         <div style={styles.container}>
              {/* Background elements */}
             <div style={styles.blob1} className="animate-float"></div>
-            <div style={styles.blob2} className="animate-float" style={{ ...styles.blob2, animationDelay: '3s' }}></div>
+            <div className="animate-float" style={{ ...styles.blob2, animationDelay: '3s' }}></div>
 
             <button 
                 style={styles.backBtn}
