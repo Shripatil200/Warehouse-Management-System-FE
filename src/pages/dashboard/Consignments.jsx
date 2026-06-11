@@ -38,6 +38,7 @@ export default function Consignments() {
     const [showAgreementModal, setShowAgreementModal] = useState(false);
     const [showSettlementTriggerModal, setShowSettlementTriggerModal] = useState(false);
     const [selectedAgreement, setSelectedAgreement] = useState(null);
+    const [viewingAgreementDetails, setViewingAgreementDetails] = useState(null);
     const [agreementSettlements, setAgreementSettlements] = useState([]);
     const [agreementPage, setAgreementPage] = useState(0);
     const [totalAgreementPages, setTotalAgreementPages] = useState(1);
@@ -384,6 +385,14 @@ export default function Consignments() {
         }
     };
 
+    const selectedSupplierObj = suppliers.find(s => s.id === agreementForm.supplierId);
+    const supplierCategoryIds = selectedSupplierObj?.categoryIds || [];
+    const displayedProducts = catalogProducts.filter(p => {
+        if (!agreementForm.supplierId) return true;
+        if (!supplierCategoryIds || supplierCategoryIds.length === 0) return true;
+        return supplierCategoryIds.includes(p.categoryId);
+    });
+
     return (
         <div className="animate-fade-in" style={styles.container}>
             <div style={styles.header}>
@@ -505,6 +514,9 @@ export default function Consignments() {
                                                 </td>
                                                 <td style={{ ...styles.td, textAlign: "right" }}>
                                                     <div style={{ display: "flex", gap: "8px", justifyContent: "flex-end" }}>
+                                                        <button className="btn-secondary" style={{ padding: "6px 12px", fontSize: "12px" }} onClick={() => setViewingAgreementDetails(ag)}>
+                                                            Details
+                                                        </button>
                                                         <button className="btn-secondary" style={{ padding: "6px 12px", fontSize: "12px" }} onClick={() => viewSettlementsForAgreement(ag)}>
                                                             History
                                                         </button>
@@ -558,10 +570,10 @@ export default function Consignments() {
                                         <tbody>
                                             {agreementSettlements.map((s) => (
                                                 <tr key={s.id} style={styles.tr}>
-                                                    <td style={styles.td}>{s.startDate} to {s.endDate}</td>
-                                                    <td style={{ ...styles.td, fontWeight: "600" }}>₹{s.totalSalesAmount}</td>
-                                                    <td style={{ ...styles.td, color: "var(--error)" }}>₹{s.commissionEarned}</td>
-                                                    <td style={{ ...styles.td, color: "var(--success)", fontWeight: "bold" }}>₹{s.settlementAmount}</td>
+                                                    <td style={styles.td}>{s.periodFrom} to {s.periodTo}</td>
+                                                    <td style={{ ...styles.td, fontWeight: "600" }}>₹{s.totalGrossRevenue}</td>
+                                                    <td style={{ ...styles.td, color: "var(--error)" }}>₹{s.totalWarehouseShare}</td>
+                                                    <td style={{ ...styles.td, color: "var(--success)", fontWeight: "bold" }}>₹{s.totalSupplierPayout}</td>
                                                     <td style={styles.td}>
                                                         <span style={{ ...styles.statusBadge, ...getSettlementStatusStyle(s.status) }}>{s.status}</span>
                                                     </td>
@@ -618,9 +630,9 @@ export default function Consignments() {
                                                 <span style={styles.idBadge}>{s.id.slice(0, 8).toUpperCase()}</span>
                                             </td>
                                             <td style={styles.td}>{s.agreementId?.slice(0, 8).toUpperCase()}...</td>
-                                            <td style={styles.td}>{s.startDate} to {s.endDate}</td>
-                                            <td style={{ ...styles.td, fontWeight: "600" }}>₹{s.totalSalesAmount}</td>
-                                            <td style={{ ...styles.td, color: "var(--success)", fontWeight: "bold" }}>₹{s.settlementAmount}</td>
+                                            <td style={styles.td}>{s.periodFrom} to {s.periodTo}</td>
+                                            <td style={{ ...styles.td, fontWeight: "600" }}>₹{s.totalGrossRevenue}</td>
+                                            <td style={{ ...styles.td, color: "var(--success)", fontWeight: "bold" }}>₹{s.totalSupplierPayout}</td>
                                             <td style={styles.td}>
                                                 <span style={{ ...styles.statusBadge, ...getSettlementStatusStyle(s.status) }}>{s.status}</span>
                                             </td>
@@ -793,7 +805,11 @@ export default function Consignments() {
                                 <select 
                                     className="input-field"
                                     value={agreementForm.supplierId}
-                                    onChange={(e) => setAgreementForm({ ...agreementForm, supplierId: e.target.value })}
+                                    onChange={(e) => setAgreementForm({ 
+                                        ...agreementForm, 
+                                        supplierId: e.target.value,
+                                        products: []
+                                    })}
                                 >
                                     <option value="">Select Supplier</option>
                                     {suppliers.map(s => <option key={s.id} value={s.id}>{s.companyName} ({s.name})</option>)}
@@ -867,7 +883,7 @@ export default function Consignments() {
                                             value={selectedProductDetails.productId}
                                             onChange={(e) => {
                                                 const prodId = e.target.value;
-                                                const selectedProd = catalogProducts.find(p => p.id === prodId);
+                                                const selectedProd = displayedProducts.find(p => p.id === prodId);
                                                 setSelectedProductDetails({
                                                     ...selectedProductDetails,
                                                     productId: prodId,
@@ -877,7 +893,7 @@ export default function Consignments() {
                                             style={{ width: "100%", padding: "12px", background: "var(--bg-primary)" }}
                                         >
                                             <option value="">Select Product</option>
-                                            {catalogProducts.map(p => (
+                                            {displayedProducts.map(p => (
                                                 <option key={p.id} value={p.id}>{p.name} ({p.sku})</option>
                                             ))}
                                         </select>
@@ -1038,6 +1054,73 @@ export default function Consignments() {
                         <div style={{ display: "flex", gap: "10px", marginTop: "24px", justifyContent: "flex-end" }}>
                             <button className="btn-secondary" onClick={() => setShowRentalModal(false)}>Cancel</button>
                             <button className="btn-primary" onClick={handleCreateRental}>Activate Rental</button>
+                        </div>
+                    </div>
+                </div>
+            )}
+
+             {/* VIEW AGREEMENT DETAILS MODAL */}
+            {viewingAgreementDetails && (
+                <div style={styles.overlay}>
+                    <div className="glass-panel animate-fade-in" style={{ ...styles.modal, maxWidth: "600px", maxHeight: "90vh", overflowY: "auto" }}>
+                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "20px" }}>
+                            <h3 style={{ margin: 0 }}>Agreement: {viewingAgreementDetails.agreementCode || viewingAgreementDetails.id.slice(0, 8).toUpperCase()}</h3>
+                            <button className="btn-secondary" style={{ padding: "4px 10px", fontSize: "12px" }} onClick={() => setViewingAgreementDetails(null)}>Close</button>
+                        </div>
+                        
+                        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "16px", marginBottom: "24px" }}>
+                            <div>
+                                <label style={styles.formLabel}>Supplier Company</label>
+                                <div style={{ fontSize: "15px", fontWeight: "600", color: "var(--text-primary)" }}>{viewingAgreementDetails.supplierCompanyName || viewingAgreementDetails.supplierName}</div>
+                            </div>
+                            <div>
+                                <label style={styles.formLabel}>Commission Percentage</label>
+                                <div style={{ fontSize: "15px", fontWeight: "600", color: "var(--accent-primary)" }}>{viewingAgreementDetails.warehouseCommissionPct}%</div>
+                            </div>
+                            <div>
+                                <label style={styles.formLabel}>Settlement Cycle</label>
+                                <div style={{ fontSize: "15px", fontWeight: "600", color: "var(--text-primary)" }}>{viewingAgreementDetails.settlementCycleDays} Days</div>
+                            </div>
+                            <div>
+                                <label style={styles.formLabel}>Validity Period</label>
+                                <div style={{ fontSize: "15px", fontWeight: "600", color: "var(--text-primary)" }}>
+                                    {viewingAgreementDetails.effectiveFrom} {viewingAgreementDetails.effectiveTo ? `to ${viewingAgreementDetails.effectiveTo}` : "(Open-ended)"}
+                                </div>
+                            </div>
+                            <div style={{ gridColumn: "span 2" }}>
+                                <label style={styles.formLabel}>Agreement Notes</label>
+                                <div style={{ fontSize: "14px", color: "var(--text-secondary)", background: "rgba(255,255,255,0.02)", padding: "10px", borderRadius: "6px", border: "1px solid var(--glass-border)" }}>
+                                    {viewingAgreementDetails.notes || "No notes provided."}
+                                </div>
+                            </div>
+                        </div>
+
+                        <h4 style={{ marginBottom: "12px", fontWeight: "600" }}>Linked Products</h4>
+                        <div style={{ ...styles.tableWrapper, padding: 0 }}>
+                            {(!viewingAgreementDetails.products || viewingAgreementDetails.products.length === 0) ? (
+                                <p style={{ color: "var(--text-secondary)", fontSize: "13px", fontStyle: "italic", textAlign: "center" }}>No products linked.</p>
+                            ) : (
+                                <table style={styles.table}>
+                                    <thead>
+                                        <tr>
+                                            <th style={{ ...styles.th, padding: "8px 12px" }}>Product Name</th>
+                                            <th style={{ ...styles.th, padding: "8px 12px" }}>SKU</th>
+                                            <th style={{ ...styles.th, padding: "8px 12px" }}>MRP</th>
+                                            <th style={{ ...styles.th, padding: "8px 12px" }}>Floor Price</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {viewingAgreementDetails.products.map((p, idx) => (
+                                            <tr key={idx} style={styles.tr}>
+                                                <td style={{ ...styles.td, padding: "12px" }}>{p.productName || p.name}</td>
+                                                <td style={{ ...styles.td, padding: "12px" }}>{p.sku}</td>
+                                                <td style={{ ...styles.td, padding: "12px" }}>₹{p.mrp}</td>
+                                                <td style={{ ...styles.td, padding: "12px", fontWeight: "600", color: "var(--accent-primary)" }}>₹{p.floorPrice}</td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            )}
                         </div>
                     </div>
                 </div>

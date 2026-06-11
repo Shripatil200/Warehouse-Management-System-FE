@@ -247,12 +247,14 @@ export default function Reports() {
                                                 }}>{idx + 1}</span>
                                                 <div>
                                                     <h5 style={{ fontWeight: "600", fontSize: "14px" }}>{p.productName || p.productId}</h5>
-                                                    <span style={{ fontSize: "12px", color: "var(--text-secondary)" }}>Qty Sold: {p.totalQuantitySold} units</span>
+                                                    <span style={{ fontSize: "12px", color: "var(--text-secondary)" }}>Qty Sold: {p.totalUnitsSold || 0} units</span>
                                                 </div>
                                             </div>
                                             <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end" }}>
-                                                <span style={{ color: "var(--success)", fontWeight: "bold" }}>₹{p.netProfit} Profit</span>
-                                                <span style={{ fontSize: "11px", color: "var(--accent-primary)" }}>Yield Margin: {p.profitMarginPct}%</span>
+                                                <span style={{ color: "var(--success)", fontWeight: "bold" }}>₹{p.totalProfit || 0} Profit</span>
+                                                <span style={{ fontSize: "11px", color: "var(--accent-primary)" }}>
+                                                    Yield Margin: {p.totalRevenue > 0 ? ((p.totalProfit / p.totalRevenue) * 100).toFixed(1) : "0.0"}%
+                                                </span>
                                             </div>
                                         </div>
                                     ))}
@@ -298,10 +300,10 @@ export default function Reports() {
                                     <tbody>
                                         {revenueData.map((rev, idx) => (
                                             <tr key={idx} style={styles.tr}>
-                                                <td style={{ ...styles.td, fontWeight: "600" }}>{rev.supplierCompanyName || rev.supplierId}</td>
-                                                <td style={styles.td}>₹{(rev.totalSpend || 0).toLocaleString()}</td>
+                                                <td style={{ ...styles.td, fontWeight: "600" }}>{rev.supplierName || rev.supplierId}</td>
+                                                <td style={styles.td}>₹{(rev.totalSpentOnSupplier || 0).toLocaleString()}</td>
                                                 <td style={{ ...styles.td, color: "var(--success)" }}>₹{(rev.commissionEarned || 0).toLocaleString()}</td>
-                                                <td style={{ ...styles.td, color: "var(--accent-primary)" }}>₹{(rev.binRentalRevenue || 0).toLocaleString()}</td>
+                                                <td style={{ ...styles.td, color: "var(--accent-primary)" }}>₹{(rev.binRentalEarned || 0).toLocaleString()}</td>
                                                 <td style={{ ...styles.td, fontWeight: "bold", color: rev.netPosition >= 0 ? "var(--success)" : "var(--error)" }}>
                                                     ₹{(rev.netPosition || 0).toLocaleString()}
                                                 </td>

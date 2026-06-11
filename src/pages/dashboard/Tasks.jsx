@@ -1,12 +1,14 @@
 import { useEffect, useState } from "react";
-import { ClipboardList, Play, Trash2, ShieldAlert, ArrowRightLeft, Info, HelpCircle } from "lucide-react";
+import { ClipboardList, Play, Trash2, ShieldAlert, ArrowRightLeft, Info, HelpCircle, MapPin } from "lucide-react";
 import { getWaitingTasksQueue, createRelocationTask, cancelTask } from "../../services/taskService";
+import { getWarehouseLayout, getBinsByAisle } from "../../services/warehouseService";
 import DynamicForm from "../../components/DynamicForm";
 import Snackbar from "../../components/Snackbar";
 
 export default function Tasks() {
     const [queue, setQueue] = useState([]);
     const [loading, setLoading] = useState(false);
+    const [layout, setLayout] = useState(null);
     const [showModal, setShowModal] = useState(false);
     const [form, setForm] = useState({
         sourceLocation: "",
@@ -18,9 +20,19 @@ export default function Tasks() {
 
     useEffect(() => {
         loadQueue();
+        loadLayout();
         const interval = setInterval(loadQueue, 15000); // Auto refresh queue every 15s
         return () => clearInterval(interval);
     }, []);
+
+    const loadLayout = async () => {
+        try {
+            const data = await getWarehouseLayout();
+            setLayout(data);
+        } catch (err) {
+            console.error("Failed to load warehouse layout:", err);
+        }
+    };
 
     const loadQueue = async () => {
         setLoading(true);
@@ -70,17 +82,25 @@ export default function Tasks() {
         fields: [
             {
                 label: "Source Location",
-                type: "text",
-                value: form.sourceLocation,
-                placeholder: "e.g. Zone-A / Aisle-1 / Bin-05",
-                onChange: (v) => setForm({ ...form, sourceLocation: v })
+                type: "custom",
+                render: () => (
+                    <LocationPicker
+                        value={form.sourceLocation}
+                        onChange={(v) => setForm({ ...form, sourceLocation: v })}
+                        layout={layout}
+                    />
+                )
             },
             {
                 label: "Destination Location",
-                type: "text",
-                value: form.destinationLocation,
-                placeholder: "e.g. Zone-B / Aisle-3 / Bin-12",
-                onChange: (v) => setForm({ ...form, destinationLocation: v })
+                type: "custom",
+                render: () => (
+                    <LocationPicker
+                        value={form.destinationLocation}
+                        onChange={(v) => setForm({ ...form, destinationLocation: v })}
+                        layout={layout}
+                    />
+                )
             },
             {
                 label: "Priority & Safety Notes",
@@ -236,4 +256,273 @@ const styles = {
 
     overlay: { position: "fixed", inset: 0, background: "rgba(15, 23, 42, 0.8)", backdropFilter: "blur(4px)", display: "flex", justifyContent: "center", alignItems: "center", zIndex: 2000 },
     modal: { padding: "32px", width: "100%" }
+};
+
+function LocationPicker({ value, onChange, layout }) {
+    const [open, setOpen] = useState(false);
+    const [selectedZone, setSelectedZone] = useState("");
+    const [selectedAisle, setSelectedAisle] = useState("");
+    const [selectedBin, setSelectedBin] = useState("");
+    const [bins, setBins] = useState([]);
+    const [loadingBins, setLoadingBins] = useState(false);
+
+    // Natural sort helper
+    const naturalSort = (a, b, key) =>
+        (a[key] || "").localeCompare(b[key] || "", undefined, {
+            numeric: true,
+            sensitivity: "base",
+        });
+
+    const zones = layout ? [...(layout.zones || [])].sort((a, b) => naturalSort(a, b, "name")) : [];
+    const selectedZoneObj = zones.find(z => z.name === selectedZone);
+    const aisles = selectedZoneObj ? [...(selectedZoneObj.aisles || [])].sort((a, b) => naturalSort(a, b, "code")) : [];
+
+    // Sync values from typing/parsing
+    useEffect(() => {
+        if (!value) {
+            setSelectedZone("");
+            setSelectedAisle("");
+            setSelectedBin("");
+            setBins([]);
+            return;
+        }
+        const parts = value.split("/").map(s => s.trim());
+        const zoneName = parts[0] || "";
+        const aisleCode = parts[1] || "";
+        const binCode = parts[2] || "";
+
+        if (zoneName !== selectedZone) {
+            setSelectedZone(zoneName);
+            setSelectedAisle("");
+            setSelectedBin("");
+            setBins([]);
+        }
+
+        if (aisleCode && aisleCode !== selectedAisle) {
+            setSelectedAisle(aisleCode);
+            setSelectedBin("");
+            
+            // Trigger loading bins for this aisle
+            const selectedZoneObj = zones.find(z => z.name === zoneName);
+            if (selectedZoneObj) {
+                const aisleObj = (selectedZoneObj.aisles || []).find(a => a.code === aisleCode);
+                if (aisleObj) {
+                    setLoadingBins(true);
+                    getBinsByAisle(aisleObj.id, 0, 1000)
+                        .then(res => {
+                            const fetchedBins = [...(res.content || [])].sort((a, b) => naturalSort(a, b, "binCode"));
+                            setBins(fetchedBins);
+                        })
+                        .catch(err => console.error("Failed to fetch bins:", err))
+                        .finally(() => setLoadingBins(false));
+                }
+            }
+        }
+
+        if (binCode && binCode !== selectedBin) {
+            setSelectedBin(binCode);
+        }
+    }, [value, layout]);
+
+    // Handle Zone dropdown change
+    const handleZoneChange = (zoneName) => {
+        setSelectedZone(zoneName);
+        setSelectedAisle("");
+        setSelectedBin("");
+        setBins([]);
+        onChange(zoneName);
+    };
+
+    // Handle Aisle dropdown change
+    const handleAisleChange = async (aisleCode) => {
+        setSelectedAisle(aisleCode);
+        setSelectedBin("");
+        const path = `${selectedZone} / ${aisleCode}`;
+        onChange(path);
+
+        const aisleObj = aisles.find(a => a.code === aisleCode);
+        if (aisleObj) {
+            setLoadingBins(true);
+            try {
+                const res = await getBinsByAisle(aisleObj.id, 0, 1000);
+                const fetchedBins = [...(res.content || [])].sort((a, b) => naturalSort(a, b, "binCode"));
+                setBins(fetchedBins);
+            } catch (err) {
+                console.error("Failed to load bins for aisle", err);
+            } finally {
+                setLoadingBins(false);
+            }
+        }
+    };
+
+    // Handle Bin dropdown change
+    const handleBinChange = (binCode) => {
+        setSelectedBin(binCode);
+        const path = `${selectedZone} / ${selectedAisle} / ${binCode}`;
+        onChange(path);
+        setOpen(false); // Auto close when full path is built
+    };
+
+    return (
+        <div style={pickerStyles.container}>
+            <div style={pickerStyles.inputWrapper}>
+                <input
+                    className="input-field"
+                    type="text"
+                    value={value}
+                    placeholder="e.g. Zone-A / Aisle-1 / Bin-05"
+                    onChange={(e) => onChange(e.target.value)}
+                    style={{ flex: 1, paddingRight: "40px" }}
+                />
+                <button
+                    type="button"
+                    onClick={() => setOpen(!open)}
+                    style={{
+                        ...pickerStyles.toggleBtn,
+                        color: open ? "var(--accent-primary)" : "var(--text-secondary)"
+                    }}
+                    title="Toggle guided location picker"
+                >
+                    <MapPin size={18} />
+                </button>
+            </div>
+
+            {open && (
+                <div style={pickerStyles.dropdownPanel} className="glass-panel">
+                    <div style={pickerStyles.panelHeader}>
+                        <span style={pickerStyles.panelTitle}>Guided Location Picker</span>
+                    </div>
+
+                    <div style={pickerStyles.selectorsGrid}>
+                        {/* Zone Selector */}
+                        <div style={pickerStyles.selectWrapper}>
+                            <label style={pickerStyles.selectLabel}>1. Zone</label>
+                            <select
+                                className="input-field"
+                                value={selectedZone}
+                                onChange={(e) => handleZoneChange(e.target.value)}
+                                style={pickerStyles.select}
+                            >
+                                <option value="">Select Zone</option>
+                                {zones.map(z => (
+                                    <option key={z.id} value={z.name}>{z.name}</option>
+                                ))}
+                            </select>
+                        </div>
+
+                        {/* Aisle Selector */}
+                        <div style={pickerStyles.selectWrapper}>
+                            <label style={pickerStyles.selectLabel}>2. Aisle</label>
+                            <select
+                                className="input-field"
+                                value={selectedAisle}
+                                onChange={(e) => handleAisleChange(e.target.value)}
+                                disabled={!selectedZone}
+                                style={pickerStyles.select}
+                            >
+                                <option value="">Select Aisle</option>
+                                {aisles.map(a => (
+                                    <option key={a.id} value={a.code}>{a.code}</option>
+                                ))}
+                            </select>
+                        </div>
+
+                        {/* Bin Selector */}
+                        <div style={pickerStyles.selectWrapper}>
+                            <label style={pickerStyles.selectLabel}>3. Bin</label>
+                            <select
+                                className="input-field"
+                                value={selectedBin}
+                                onChange={(e) => handleBinChange(e.target.value)}
+                                disabled={!selectedAisle || loadingBins}
+                                style={pickerStyles.select}
+                            >
+                                <option value="">{loadingBins ? "Loading..." : "Select Bin"}</option>
+                                {bins.map(b => (
+                                    <option key={b.id} value={b.binCode}>{b.binCode}</option>
+                                ))}
+                            </select>
+                        </div>
+                    </div>
+                </div>
+            )}
+        </div>
+    );
+}
+
+const pickerStyles = {
+    container: {
+        display: "flex",
+        flexDirection: "column",
+        gap: "8px",
+        width: "100%"
+    },
+    inputWrapper: {
+        position: "relative",
+        display: "flex",
+        alignItems: "center",
+        width: "100%"
+    },
+    toggleBtn: {
+        position: "absolute",
+        right: "12px",
+        background: "none",
+        border: "none",
+        cursor: "pointer",
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        padding: "4px",
+        transition: "color 0.2s",
+        zIndex: 5
+    },
+    dropdownPanel: {
+        padding: "16px",
+        background: "rgba(15, 23, 42, 0.95)",
+        border: "1px solid var(--glass-border)",
+        borderRadius: "12px",
+        boxShadow: "var(--glass-shadow)",
+        display: "flex",
+        flexDirection: "column",
+        gap: "12px",
+        marginTop: "4px",
+        zIndex: 10
+    },
+    panelHeader: {
+        borderBottom: "1px solid rgba(255, 255, 255, 0.05)",
+        paddingBottom: "8px",
+        marginBottom: "4px"
+    },
+    panelTitle: {
+        fontSize: "12px",
+        fontWeight: "600",
+        textTransform: "uppercase",
+        letterSpacing: "0.5px",
+        color: "var(--text-secondary)"
+    },
+    selectorsGrid: {
+        display: "grid",
+        gridTemplateColumns: "repeat(3, 1fr)",
+        gap: "8px"
+    },
+    selectWrapper: {
+        display: "flex",
+        flexDirection: "column",
+        gap: "4px"
+    },
+    selectLabel: {
+        fontSize: "11px",
+        color: "var(--text-secondary)",
+        fontWeight: "500"
+    },
+    select: {
+        padding: "8px 12px",
+        fontSize: "13px",
+        height: "36px",
+        background: "rgba(30, 41, 59, 0.8)",
+        color: "var(--text-primary)",
+        cursor: "pointer",
+        border: "1px solid rgba(255, 255, 255, 0.1)",
+        borderRadius: "8px"
+    }
 };
