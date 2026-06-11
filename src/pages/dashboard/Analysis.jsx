@@ -137,8 +137,8 @@ export default function Analysis() {
                         <ul style={styles.list}>
                             {data.topProducts.map((p, i) => (
                                 <li key={i} style={styles.listItemTop}>
-                                    <span>{p.name}</span>
-                                    <span style={styles.salesBadge}>{p.sales} sales</span>
+                                    <span>{p.productName}</span>
+                                    <span style={styles.salesBadge}>{p.salesCount} sales</span>
                                 </li>
                             ))}
                         </ul>
