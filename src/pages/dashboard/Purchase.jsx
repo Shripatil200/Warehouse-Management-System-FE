@@ -543,26 +543,50 @@ const Purchase = () => {
                             <div>
                                 <label style={styles.label}>Expected Line Items</label>
                                 {poForm.items.map((item, idx) => (
-                                    <div key={idx} style={{ display: 'flex', gap: '10px', marginBottom: '10px' }}>
-                                        <select 
-                                            className="input-field" 
-                                            style={{ flex: 2, appearance: 'none' }}
-                                            value={item.sku} 
-                                            onChange={e => updateProductSelection(idx, e.target.value)}
-                                        >
-                                            <option value="">Select Product (SKU)</option>
-                                            {products
-                                                .filter(p => !poCategoryFilter || p.categoryId === poCategoryFilter)
-                                                .map(p => (
-                                                    <option key={p.sku} value={p.sku}>
-                                                        {p.name} ({p.sku})
-                                                    </option>
-                                                ))
-                                            }
-                                        </select>
-                                        <input type="number" className="input-field" placeholder="Qty" min="1" style={{ flex: 1 }} value={item.quantity} onChange={e => updateItem(idx, 'quantity', parseInt(e.target.value))} />
-                                        <input type="number" className="input-field" placeholder="Unit Cost (₹)" min="0.01" step="0.01" style={{ flex: 1.5 }} value={item.unitCost} onChange={e => updateItem(idx, 'unitCost', parseFloat(e.target.value))} />
-                                        <button className="btn-secondary" style={{ padding: '10px' }} onClick={() => removeItem(idx)}><Trash2 size={16} color="#ef4444" /></button>
+                                    <div key={idx} style={{ marginBottom: '12px', padding: '12px', background: 'rgba(255,255,255,0.01)', borderRadius: '8px', border: '1px solid rgba(255,255,255,0.05)' }}>
+                                        <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
+                                            <select 
+                                                className="input-field" 
+                                                style={{ flex: 2.5, appearance: 'none' }}
+                                                value={item.sku} 
+                                                onChange={e => updateProductSelection(idx, e.target.value)}
+                                            >
+                                                <option value="">Select Product (SKU)</option>
+                                                {products
+                                                    .filter(p => !poCategoryFilter || p.categoryId === poCategoryFilter)
+                                                    .map(p => (
+                                                        <option key={p.sku} value={p.sku}>
+                                                            {p.name} ({p.sku})
+                                                        </option>
+                                                    ))
+                                                }
+                                            </select>
+                                            <input 
+                                                type="number" 
+                                                className="input-field" 
+                                                placeholder="Qty" 
+                                                min="1" 
+                                                style={{ flex: 1 }} 
+                                                value={item.quantity} 
+                                                onChange={e => updateItem(idx, 'quantity', parseInt(e.target.value) || 0)} 
+                                            />
+                                            <input 
+                                                type="number" 
+                                                className="input-field" 
+                                                placeholder="Unit Cost (₹)" 
+                                                min="0.01" 
+                                                step="0.01" 
+                                                style={{ flex: 1.5 }} 
+                                                value={item.unitCost} 
+                                                onChange={e => updateItem(idx, 'unitCost', parseFloat(e.target.value) || 0)} 
+                                            />
+                                            <button className="btn-secondary" style={{ padding: '10px' }} onClick={() => removeItem(idx)}><Trash2 size={16} color="#ef4444" /></button>
+                                        </div>
+                                        {item.sku && (
+                                            <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: '6px', fontSize: '12px', color: 'var(--text-secondary)' }}>
+                                                <span>Line Total: <strong style={{ color: 'var(--success)' }}>₹{(item.unitCost * item.quantity || 0).toLocaleString()}</strong></span>
+                                            </div>
+                                        )}
                                     </div>
                                 ))}
                                 <button className="btn-secondary" style={{ width: '100%', padding: '10px' }} onClick={addItem}>
@@ -570,9 +594,17 @@ const Purchase = () => {
                                 </button>
                             </div>
                         </div>
-                        <div style={{ display: 'flex', gap: '10px', marginTop: '24px', justifyContent: 'flex-end' }}>
-                            <button className="btn-secondary" onClick={() => setShowModal(false)}>Cancel</button>
-                            <button className="btn-primary" disabled={suppliers.filter(s => s.status === "ACTIVE").length === 0} onClick={handleCreatePO}>Submit PO</button>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '24px', paddingTop: '16px', borderTop: '1px solid var(--glass-border)' }}>
+                            <div>
+                                <span style={{ fontSize: '13px', color: 'var(--text-secondary)' }}>Total PO Value</span>
+                                <h4 style={{ margin: '4px 0 0 0', color: 'var(--accent-primary)', fontSize: '18px', fontWeight: '700' }}>
+                                    ₹{poForm.items.reduce((sum, item) => sum + (item.unitCost * item.quantity || 0), 0).toLocaleString()}
+                                </h4>
+                            </div>
+                            <div style={{ display: 'flex', gap: '10px' }}>
+                                <button className="btn-secondary" onClick={() => setShowModal(false)}>Cancel</button>
+                                <button className="btn-primary" disabled={suppliers.filter(s => s.status === "ACTIVE").length === 0} onClick={handleCreatePO}>Submit PO</button>
+                            </div>
                         </div>
                     </div>
                 </div>
